@@ -1,0 +1,2982 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Solid Horizon 3D</title>
+  <style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { overflow:hidden; font-family:'Segoe UI',Arial,sans-serif; background:#000; }
+    canvas { display:block; }
+
+    /* ── HUD ── */
+    #hud {
+      position:fixed; top:16px; left:50%; transform:translateX(-50%);
+      display:flex; gap:18px; align-items:center;
+      background:rgba(0,0,0,0.32); backdrop-filter:blur(8px);
+      padding:7px 22px; border-radius:99px;
+      color:#fff; font-size:15px; font-weight:500; letter-spacing:.5px;
+      z-index:10;
+    }
+    #hud .sep { opacity:.4; }
+
+    /* ── FPS COUNTER ── */
+    #fpsBox {
+      position:fixed; top:16px; left:16px;
+      background:rgba(0,0,0,0.55); backdrop-filter:blur(6px);
+      border:1px solid rgba(255,255,255,0.12);
+      border-radius:10px; padding:6px 12px;
+      font-family:monospace; font-size:13px;
+      color:#00ff88; z-index:20;
+      min-width:110px;
+    }
+    #fpsVal { font-size:20px; font-weight:700; line-height:1; }
+    #fpsBar { width:86px; height:5px; background:rgba(255,255,255,0.12); border-radius:3px; margin-top:5px; overflow:hidden; }
+    #fpsBarFill { height:100%; width:100%; border-radius:3px; background:#00ff88; transition:width .1s, background .1s; }
+    #freezeTag {
+      display:none; margin-top:5px;
+      background:#ff3333; color:#fff;
+      font-size:10px; font-weight:700; letter-spacing:.8px;
+      padding:2px 7px; border-radius:4px; text-align:center;
+    }
+
+    /* ── HUD MONETE / MODALITÀ ── */
+    #coinsPanel {
+      position:fixed;
+      top:16px;
+      left:140px;
+      background:rgba(0,0,0,0.55);
+      backdrop-filter:blur(6px);
+      border:1px solid rgba(255,255,255,0.14);
+      border-radius:12px;
+      padding:6px 12px;
+      font-size:12px;
+      color:#fff;
+      display:flex;
+      align-items:center;
+      gap:8px;
+      z-index:20;
+    }
+    #coinsPanel span.label {
+      opacity:0.7;
+      text-transform:uppercase;
+      letter-spacing:.8px;
+      font-size:10px;
+    }
+    #coinsVal {
+      font-weight:600;
+      min-width:32px;
+      text-align:right;
+    }
+    #modeVal {
+      font-size:10px;
+      opacity:0.8;
+    }
+    #btnChangeMode {
+      margin-left:4px;
+      padding:4px 8px;
+      border-radius:8px;
+      border:1px solid rgba(255,255,255,0.35);
+      background:rgba(255,255,255,0.06);
+      color:#fff;
+      font-size:10px;
+      cursor:pointer;
+      white-space:nowrap;
+    }
+    #btnChangeMode:hover {
+      background:rgba(255,255,255,0.16);
+    }
+
+    /* ── CONTROLLI LATERALI (per modalità frecce) ── */
+    #rightControls {
+      position:fixed;
+      right:24px;
+      bottom:92px;
+      display:flex;
+      flex-direction:column;
+      gap:8px;
+      z-index:200;
+      user-select:none;
+    }
+    .arrow-btn {
+      width:56px;
+      height:56px;
+      border-radius:18px;
+      border:1.5px solid rgba(255,255,255,0.4);
+      background:rgba(0,0,0,0.48);
+      color:#fff;
+      font-size:24px;
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      cursor:pointer;
+      backdrop-filter:blur(8px);
+      box-shadow:0 4px 12px rgba(0,0,0,0.5);
+      transition:transform .08s, background .08s, box-shadow .08s;
+    }
+    .arrow-btn:active,
+    .arrow-btn.pressed {
+      transform:scale(0.92) translateY(1px);
+      background:rgba(255,255,255,0.12);
+      box-shadow:0 2px 6px rgba(0,0,0,0.4);
+    }
+
+    /* ── PULSANTE PAUSA ── */
+    #btnPausa {
+      position:fixed; top:16px; right:20px;
+      width:44px; height:44px; border-radius:10px;
+      background:rgba(0,0,0,0.38); backdrop-filter:blur(8px);
+      border:1.5px solid rgba(255,255,255,0.25);
+      color:#fff; font-size:20px; cursor:pointer;
+      display:flex; align-items:center; justify-content:center;
+      z-index:20; transition:background .15s;
+    }
+    #btnPausa:hover { background:rgba(255,255,255,0.15); }
+
+    /* ── OVERLAY PAUSA ── */
+    #pauseOverlay {
+      position:fixed; inset:0;
+      background:rgba(0,0,0,0.55); backdrop-filter:blur(4px);
+      display:none; align-items:center; justify-content:center;
+      z-index:30;
+    }
+    #pauseOverlay.visible { display:flex; }
+    #pauseMenu {
+      background:rgba(20,24,32,0.96);
+      border:1.5px solid rgba(255,255,255,0.15);
+      border-radius:20px; padding:32px 36px;
+      min-width:300px; text-align:center;
+      color:#fff;
+    }
+    #pauseMenu h2 { font-size:22px; font-weight:600; margin-bottom:24px; letter-spacing:1px; }
+    .pm-section { margin-bottom:20px; }
+    .pm-section p { font-size:12px; opacity:.55; margin-bottom:9px; text-transform:uppercase; letter-spacing:.8px; }
+    .pm-btn {
+      display:block; width:100%; padding:11px 0; margin-bottom:9px;
+      border-radius:10px; border:1.5px solid rgba(255,255,255,0.18);
+      background:rgba(255,255,255,0.07); color:#fff;
+      font-size:14px; font-weight:500; cursor:pointer; transition:background .15s;
+    }
+    .pm-btn:hover { background:rgba(255,255,255,0.16); }
+    .pm-btn.active { background:rgba(79,172,254,0.28); border-color:rgba(79,172,254,0.6); }
+    .cam-grid { display:grid; grid-template-columns:1fr 1fr; gap:9px; }
+    #btnRiprendi {
+      margin-top:6px; background:rgba(79,172,254,0.22);
+      border-color:rgba(79,172,254,0.5); font-size:15px; padding:13px 0;
+    }
+    #btnRiprendi:hover { background:rgba(79,172,254,0.38); }
+
+  </style>
+</head>
+<body>
+
+<div id="fpsBox">
+  <div style="font-size:10px;opacity:.6;margin-bottom:2px">FPS</div>
+  <div id="fpsVal">--</div>
+  <div id="fpsBar"><div id="fpsBarFill"></div></div>
+  <div id="freezeTag">⚠ FREEZE</div>
+</div>
+
+<div id="coinsPanel">
+  <span class="label">Monete</span>
+  <span id="coinsVal">0</span>
+  <span id="modeVal">Base</span>
+  <button id="btnChangeMode" onclick="cycleControlMode()">Cambia modalità</button>
+</div>
+
+<div id="hud">
+  <span>DISTANZA</span>
+  <span class="sep">|</span>
+  <span id="score">0</span>
+  <span class="sep">|</span>
+  <span>RECORD</span>
+  <span class="sep">|</span>
+  <span id="highScore">0</span>
+</div>
+
+<button id="btnPausa" onclick="togglePausa()">⏸</button>
+
+<div id="pauseOverlay">
+  <div id="pauseMenu">
+    <h2>⏸ PAUSA</h2>
+
+    <div class="pm-section">
+      <p>Partita</p>
+      <button class="pm-btn" onclick="resetCorsa()">↺ &nbsp;Ricomincia la corsa</button>
+    </div>
+
+    <div class="pm-section">
+      <p>Telecamera</p>
+      <div class="cam-grid">
+        <button class="pm-btn" id="cb1" onclick="setCam(1)">📷 Cam 1 — Bassa</button>
+        <button class="pm-btn" id="cb2" onclick="setCam(2)">📷 Cam 2 — Media</button>
+        <button class="pm-btn" id="cb3" onclick="setCam(3)">📷 Cam 3 — Alta</button>
+        <button class="pm-btn" id="cb4" onclick="setCam(4)">🎬 Cam 4 — Cinema</button>
+      </div>
+    </div>
+
+    <button class="pm-btn" id="btnRiprendi" onclick="togglePausa()">▶ &nbsp;Riprendi</button>
+  </div>
+</div>
+
+
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+// ================================================================
+//  SOLID HORIZON 3D  — Città completa
+//  v3: strada larga, case dettagliate, no overlap, pausa + camere
+// ================================================================
+
+// Fire TV / Android TV optimization: no antialias, pixelRatio 1
+const isTV = !('ontouchstart' in window) || window.innerWidth >= 1280;
+const renderer = new THREE.WebGLRenderer({ antialias: !isTV, powerPreference:'high-performance' });
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.setPixelRatio(isTV ? 1 : Math.min(window.devicePixelRatio, 1.5));
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x4facfe);
+scene.fog = new THREE.Fog(0x4facfe, 22, 68);
+
+const camera = new THREE.PerspectiveCamera(60, window.innerWidth/window.innerHeight, 0.1, 180);
+
+scene.add(new THREE.AmbientLight(0xffffff, 0.88));
+const sole = new THREE.DirectionalLight(0xfffbe0, 0.72);
+sole.position.set(15, 30, 10);
+scene.add(sole);
+// luce di riempimento opposta per dettagli edifici
+const fill = new THREE.DirectionalLight(0xd0e8ff, 0.22);
+fill.position.set(-10, 5, -5);
+scene.add(fill);
+
+// ── SISTEMA GIOCATORE / STATS / CONTROLLI ───────────────────────
+// Stats base (0-100) per l'auto
+const BASE_STATS = {
+  speed:         82, // Velocità massima
+  braking:       98, // Potenza frenata
+  acceleration:  85, // Spinta motore
+  handling:      72, // Manovrabilità / sterzo
+};
+
+// Stato del giocatore, persistente (livelli futuri, monete, modalità controllo, ecc.)
+let playerState = {
+  stats: {
+    speed:        BASE_STATS.speed,
+    braking:      BASE_STATS.braking,
+    acceleration: BASE_STATS.acceleration,
+    handling:     BASE_STATS.handling,
+  },
+  coins: 0,
+  currentMode: 1, // modalità di controllo attiva (1..14)
+  bestDistance: 0, // record massimo distanza percorsa
+};
+
+// Mappa simbolica delle 14 modalità di controllo
+// 1.x = giroscopio, 2.x = frecce, 3.x = touch (pedali rialzati)
+const CONTROL_MODES = {
+  // 1. Giroscopio
+  GYRO_11_ACCEL_LEFT_BRAKE_LEFT:         1,  // 1.1 accell. a sinistra, freno a sinistra
+  GYRO_12_ACCEL_RIGHT_BRAKE_RIGHT:       2,  // 1.2 accell. a destra, freno a destra
+  GYRO_13_ACCEL_LEFT_BRAKE_RIGHT:        3,  // 1.3 accell. sinistra, freno destra
+  GYRO_14_ACCEL_RIGHT_BRAKE_LEFT:        4,  // 1.4 accell. destra, freno sinistra
+  GYRO_15_AUTO_ACCEL_BRAKE_RIGHT:        5,  // 1.5 auto-accelerazione, freno a destra
+  GYRO_16_AUTO_ACCEL_BRAKE_LEFT:         6,  // 1.6 auto-accelerazione, freno a sinistra
+
+  // 2. Frecce (PC / telecomando)
+  ARROWS_21_ARROWS_RIGHT_PEDALS_LEFT:    7,  // 2.1 frecce a destra, pedali a sinistra
+  ARROWS_22_ARROWS_LEFT_PEDALS_RIGHT:    8,  // 2.2 frecce a sinistra, pedali a destra
+
+  // 3. Touch con pedali rialzati
+  TOUCH_31_ACCEL_RIGHT_BRAKE_RIGHT:      9,  // 3.1 accell. a destra, freno a destra (più in alto)
+  TOUCH_32_ACCEL_LEFT_BRAKE_LEFT:        10, // 3.2 accell. a sinistra, freno a sinistra (più in alto)
+  TOUCH_33_ACCEL_LEFT_BRAKE_RIGHT:       11, // 3.3 accell. sinistra, freno destra (più in alto)
+  TOUCH_34_ACCEL_RIGHT_BRAKE_LEFT:       12, // 3.4 accell. destra, freno sinistra (più in alto)
+
+  // Slot futuri per varianti PC/TV aggiuntive
+  RESERVED_13:                           13,
+  RESERVED_14:                           14,
+};
+
+// Stato input globale per l'acceleratore, il freno e le frecce virtuali
+let isAccelerating   = false;
+let isBraking        = false;
+let arrowLeftActive  = false;
+let arrowRightActive = false;
+
+// Elenco modalità effettivamente ciclabili nel prototipo corrente:
+// 0 = base (layout standard), 7 = modalità 2.1 (frecce dx, pedali sx)
+const AVAILABLE_MODES = [0, CONTROL_MODES.ARROWS_21_ARROWS_RIGHT_PEDALS_LEFT];
+
+// Parametri fisici derivati dalle stats (si aggiornano con le stats/livelli)
+let maxSpeed       = 0;
+let accelRate      = 0;
+let brakeForce     = 0;
+let baseFriction   = 0;
+let steerSpeed     = 0;
+
+function lerp(a, b, t){ return a + (b - a) * t; }
+
+function recalcPhysicsFromStats(){
+  const s  = playerState.stats;
+  const ns = s.speed        / 100;
+  const nb = s.braking      / 100;
+  const na = s.acceleration / 100;
+  const nh = s.handling     / 100;
+
+  // Velocità massima tra 16 e 42
+  maxSpeed     = lerp(16, 42, ns);
+  // Accelerazione tra 10 e 32
+  accelRate    = lerp(10, 32, na);
+  // Frenata tra 18 e 60
+  brakeForce   = lerp(18, 60, nb);
+  // Attrito di base: frazione dell'accelerazione
+  baseFriction = lerp(4, 10, 1 - na*0.6);
+  // Sterzo / manovrabilità: influenza velocità con cui l'auto raggiunge targetX
+  steerSpeed   = lerp(6, 14, nh);
+}
+
+// Salvataggio / caricamento su localStorage
+const SAVE_KEY = 'solidHorizonPlayerState_v1';
+
+function saveGame(){
+  try{
+    localStorage.setItem(SAVE_KEY, JSON.stringify(playerState));
+  }catch(e){
+    console.warn('Impossibile salvare il gioco', e);
+  }
+}
+
+function loadGame(){
+  try{
+    const raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return;
+    const data = JSON.parse(raw);
+    if(!data || typeof data !== 'object') return;
+    if(data.stats){
+      playerState.stats.speed        = data.stats.speed        ?? playerState.stats.speed;
+      playerState.stats.braking      = data.stats.braking      ?? playerState.stats.braking;
+      playerState.stats.acceleration = data.stats.acceleration ?? playerState.stats.acceleration;
+      playerState.stats.handling     = data.stats.handling     ?? playerState.stats.handling;
+    }
+    if(typeof data.coins === 'number')       playerState.coins = data.coins;
+    if(typeof data.currentMode === 'number') playerState.currentMode = data.currentMode;
+    if(typeof data.bestDistance === 'number') playerState.bestDistance = data.bestDistance;
+  }catch(e){
+    console.warn('Impossibile caricare il gioco', e);
+  }
+}
+
+function refreshHUD(){
+  const coinsEl = document.getElementById('coinsVal');
+  const modeEl  = document.getElementById('modeVal');
+  const highEl  = document.getElementById('highScore');
+  if(coinsEl) coinsEl.textContent = playerState.coins;
+  if(highEl)  highEl.textContent  = Math.floor(playerState.bestDistance || 0);
+  if(modeEl){
+    let label = 'Base';
+    if(playerState.currentMode === CONTROL_MODES.ARROWS_21_ARROWS_RIGHT_PEDALS_LEFT) label = 'Modo 2.1';
+    else if(playerState.currentMode && playerState.currentMode !== 0) label = 'Modo ' + playerState.currentMode;
+    modeEl.textContent = label;
+  }
+}
+
+function addCoins(amount){
+  playerState.coins += amount;
+  refreshHUD();
+  saveGame();
+}
+
+// Ripristina layout base controlli (pedali a destra, nascondi frecce, ecc.)
+function resetControlLayout(){
+  const pedali = document.getElementById('pedali-touch');
+  if(pedali){
+    pedali.style.left  = '';
+    pedali.style.right = '30px';
+  }
+  const rightControls = document.getElementById('rightControls');
+  if(rightControls){
+    rightControls.innerHTML = '';
+    rightControls.style.display = 'none';
+  }
+}
+
+// Crea (se serve) il contenitore per i controlli a destra
+function ensureRightControlsContainer(){
+  let c = document.getElementById('rightControls');
+  if(!c){
+    c = document.createElement('div');
+    c.id = 'rightControls';
+    document.body.appendChild(c);
+  }
+  return c;
+}
+
+function cycleControlMode(){
+  const current = playerState.currentMode || 0;
+  let idx = AVAILABLE_MODES.indexOf(current);
+  if(idx === -1) idx = 0;
+  const nextIdx = (idx + 1) % AVAILABLE_MODES.length;
+  const nextMode = AVAILABLE_MODES[nextIdx];
+  applyControlMode(nextMode);
+}
+
+// Gestione delle modalità di controllo: struttura base (da completare)
+function applyControlMode(mode){
+  // Pulisci layout precedente
+  resetControlLayout();
+
+  playerState.currentMode = mode;
+
+  // Qui in futuro potrai:
+  // - riposizionare i pedali (sinistra/destra, più in alto)
+  // - cambiare logica: giroscopio vs frecce vs tocco
+  // - differenziare PC / TV / mobile
+
+  switch(mode){
+    // ── 1. Giroscopio ─────────────────────────────────────────────
+    case CONTROL_MODES.GYRO_11_ACCEL_LEFT_BRAKE_LEFT:
+      // TODO: layout tablet/telefono: accell. sinistra, freno sinistra
+      // TODO: abilita giroscopio per sterzo
+      break;
+    case CONTROL_MODES.GYRO_12_ACCEL_RIGHT_BRAKE_RIGHT:
+      // TODO: accell. destra, freno destra
+      break;
+    case CONTROL_MODES.GYRO_13_ACCEL_LEFT_BRAKE_RIGHT:
+      // TODO: accell. sinistra, freno destra
+      break;
+    case CONTROL_MODES.GYRO_14_ACCEL_RIGHT_BRAKE_LEFT:
+      // TODO: accell. destra, freno sinistra
+      break;
+    case CONTROL_MODES.GYRO_15_AUTO_ACCEL_BRAKE_RIGHT:
+      // TODO: auto-accelerazione; freno a destra
+      break;
+    case CONTROL_MODES.GYRO_16_AUTO_ACCEL_BRAKE_LEFT:
+      // TODO: auto-accelerazione; freno a sinistra
+      break;
+
+    // ── 2. Freccette (PC / TV) ────────────────────────────────────
+    case CONTROL_MODES.ARROWS_21_ARROWS_RIGHT_PEDALS_LEFT:
+      // Modalità 2.1:
+      // - Pedali spostati a sinistra (left:30px; right:auto)
+      // - Due pulsanti freccia a destra che agiscono sulla sterzata
+      (function(){
+        const pedali = document.getElementById('pedali-touch');
+        if(pedali){
+          pedali.style.left  = '30px';
+          pedali.style.right = 'auto';
+        }
+
+        const container = ensureRightControlsContainer();
+        container.innerHTML = '';
+
+        const btnLeft  = document.createElement('button');
+        btnLeft.className = 'arrow-btn';
+        btnLeft.id = 'btnArrowLeft';
+        btnLeft.textContent = '←';
+
+        const btnRight = document.createElement('button');
+        btnRight.className = 'arrow-btn';
+        btnRight.id = 'btnArrowRight';
+        btnRight.textContent = '→';
+
+        function setArrowState(side, active){
+          if(side === 'left'){
+            arrowLeftActive = active;
+            btnLeft.classList.toggle('pressed', active);
+          }else{
+            arrowRightActive = active;
+            btnRight.classList.toggle('pressed', active);
+          }
+        }
+
+        ['mousedown','touchstart'].forEach(ev=>{
+          btnLeft.addEventListener(ev, e=>{ e.preventDefault(); setArrowState('left',true); }, {passive:false});
+          btnRight.addEventListener(ev, e=>{ e.preventDefault(); setArrowState('right',true); }, {passive:false});
+        });
+        ['mouseup','mouseleave','touchend','touchcancel'].forEach(ev=>{
+          btnLeft.addEventListener(ev, e=>{ e.preventDefault(); setArrowState('left',false); }, {passive:false});
+          btnRight.addEventListener(ev, e=>{ e.preventDefault(); setArrowState('right',false); }, {passive:false});
+        });
+
+        container.appendChild(btnLeft);
+        container.appendChild(btnRight);
+        container.style.display = 'flex';
+      })();
+      break;
+    case CONTROL_MODES.ARROWS_22_ARROWS_LEFT_PEDALS_RIGHT:
+      // TODO: frecce per sterzo a sinistra, pedali visualizzati a destra
+      break;
+
+    // ── 3. Touch con pedali rialzati ─────────────────────────────
+    case CONTROL_MODES.TOUCH_31_ACCEL_RIGHT_BRAKE_RIGHT:
+      // TODO: area tocco SX/DX per sterzo, pedali destra (più in alto)
+      break;
+    case CONTROL_MODES.TOUCH_32_ACCEL_LEFT_BRAKE_LEFT:
+      // TODO: area tocco SX/DX per sterzo, pedali sinistra (più in alto)
+      break;
+    case CONTROL_MODES.TOUCH_33_ACCEL_LEFT_BRAKE_RIGHT:
+      // TODO: accell. sinistra, freno destra (pedali rialzati)
+      break;
+    case CONTROL_MODES.TOUCH_34_ACCEL_RIGHT_BRAKE_LEFT:
+      // TODO: accell. destra, freno sinistra (pedali rialzati)
+      break;
+
+    // ── Slot riservati / futuri ──────────────────────────────────
+    case CONTROL_MODES.RESERVED_13:
+      // TODO: modalità extra (es. TV special)
+      break;
+    case CONTROL_MODES.RESERVED_14:
+      // TODO: modalità extra (es. PC pro)
+      break;
+
+    default:
+      break;
+  }
+
+  // Dopo ogni cambio modalità puoi salvare
+  saveGame();
+}
+
+// Inizializza stato da storage, parametri fisici e HUD
+loadGame();
+recalcPhysicsFromStats();
+refreshHUD();
+
+// ── DIMENSIONI ──────────────────────────────────────────────────
+// ROAD_W: larghezza carreggiata principale (4 corsie: 2 per senso)
+const ROAD_W   = 20;
+const CORD_W   = 0.32;
+const MARC_W   = 1.6;
+const CHUNK_L  = 18;
+const N_CHUNKS = 7;
+const RIC_Z    = 10;
+
+const xCord    = ROAD_W/2 + CORD_W/2;
+const xMarc    = ROAD_W/2 + CORD_W + MARC_W/2;
+const xEdge    = ROAD_W/2 + CORD_W + MARC_W;      // bordo esterno marciapiede
+const xLamp    = ROAD_W/2 + CORD_W + MARC_W*0.78;
+
+// ── PALETTE ─────────────────────────────────────────────────────
+const P_FACC = [0xe8937a,0x2d8b8b,0xe05050,0xd4956a,0x5b8dd9,
+                0xe8c86a,0x7ab87a,0xc47ab0,0xd98b5b,0x6ab8c8,
+                0xf0d080,0xa0c8e0,0xd08060,0x80a8d0];
+const P_TETT = [0x8b7355,0xb0b8c0,0x5a3e2b,0xc84040,0x607060,0x4a4a6a,0x9a7050];
+const P_TRIM = [0xf0e8d8,0xd0c8b8,0xffffff,0xe8e0d0];
+const P_FWIN = [0xf9e04b,0x7de8e8,0x7de87d,0xfba04b,0xa0d0ff,0xffd0a0];
+
+const mc = {};
+function m(h){ if(!mc[h]) mc[h]=new THREE.MeshLambertMaterial({color:h}); return mc[h]; }
+function mDbl(h){ return new THREE.MeshLambertMaterial({color:h,side:THREE.DoubleSide}); }
+
+const MAT = {
+  asfalto  : m(0x111111),
+  cordolo  : m(0x777777),
+  linea    : m(0xffffff),
+  erba     : m(0x27ae60),
+  marc     : m(0xb8b0a5),
+  palo     : m(0x3a3a3a),
+  lanterna : m(0xffd966),
+  cappello : m(0x2e2e2e),
+  tronco   : m(0x7d5a36),
+  foglie1  : m(0x2d7a3a),
+  foglie2  : m(0x1e5e2a),
+  foglie3  : m(0x3a9a4a),
+  pietra   : m(0xc8bfb0),
+  mattone  : m(0xc05a3a),
+  intonaco : m(0xf0e8d8),
+};
+
+const GEO = {
+  asfalto : new THREE.BoxGeometry(ROAD_W, 0.15, CHUNK_L),
+  cordolo : new THREE.BoxGeometry(CORD_W, 0.26, CHUNK_L),
+  dash    : new THREE.BoxGeometry(0.14, 0.16, 2.0),
+  marc    : new THREE.BoxGeometry(MARC_W, 0.13, CHUNK_L),
+};
+
+// ================================================================
+//  SPRITE GLOW SYSTEM
+//  Tecnica "furba" dei professionisti per TV/mobile:
+//  zero costo GPU rispetto al bloom reale.
+//  Un CanvasTexture crea il cerchio sfumato una sola volta,
+//  poi viene riusato da tutti gli sprite della scena.
+// ================================================================
+
+// Genera la texture del cerchio sfumato UNA SOLA VOLTA
+const _glowCanvas = document.createElement('canvas');
+_glowCanvas.width  = 64;
+_glowCanvas.height = 64;
+(function(){
+  const ctx = _glowCanvas.getContext('2d');
+  const cx = 32, cy = 32, r = 32;
+  const grad = ctx.createRadialGradient(cx,cy,0, cx,cy,r);
+  grad.addColorStop(0,   'rgba(255,255,255,1.0)');
+  grad.addColorStop(0.15,'rgba(255,255,255,0.85)');
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.35)');
+  grad.addColorStop(0.75,'rgba(255,255,255,0.08)');
+  grad.addColorStop(1.0, 'rgba(255,255,255,0.0)');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0,0,64,64);
+})();
+const glowTexture = new THREE.CanvasTexture(_glowCanvas);
+
+// Cache materiali glow per evitare duplicati
+const _glowMatCache = {};
+function glowMat(hexColor, opacity){
+  const key = hexColor+'_'+opacity;
+  if(!_glowMatCache[key]){
+    _glowMatCache[key] = new THREE.SpriteMaterial({
+      map:         glowTexture,
+      color:       hexColor,
+      transparent: true,
+      blending:    THREE.AdditiveBlending, // "brillatura" sopra il resto
+      depthWrite:  false,                  // non scrive lo Z-buffer (performance)
+      opacity:     opacity || 0.7,
+    });
+  }
+  return _glowMatCache[key];
+}
+
+// Crea uno sprite glow posizionabile
+function creaGlow(hexColor, size, opacity){
+  const sprite = new THREE.Sprite(glowMat(hexColor, opacity));
+  sprite.scale.set(size, size, 1);
+  return sprite;
+}
+
+// Versione piccola per fari auto (non billboard esatto ma abbastanza)
+function creaGlowFaro(hexColor, size){
+  return creaGlow(hexColor, size, 0.85);
+}
+
+// ── PRATO ───────────────────────────────────────────────────────
+const prato = new THREE.Mesh(new THREE.PlaneGeometry(600,600), MAT.erba);
+prato.rotation.x = -Math.PI/2;
+prato.position.y = -0.09;
+scene.add(prato);
+
+// ================================================================
+//  HELPER EDIFICI
+// ================================================================
+function addBox(g, w,h,d, x,y,z, mat){ 
+  const mesh = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), mat);
+  mesh.position.set(x,y,z); g.add(mesh); return mesh;
+}
+function addCyl(g, rt,rb,h,seg, x,y,z, mat){
+  const mesh = new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,seg), mat);
+  mesh.position.set(x,y,z); g.add(mesh); return mesh;
+}
+
+// Finestra con telaio, vetro colorato e davanzale
+function addFin(g, x,y,z, fw,fh, seedF, trimCol){
+  const vetroMat = m(P_FWIN[seedF % P_FWIN.length]);
+  addBox(g, fw+0.14, fh+0.14, 0.14, x,y,z, m(trimCol));   // telaio esterno
+  addBox(g, fw,      fh,      0.08, x,y,z+0.06, vetroMat); // vetro
+  // croce interna (divisori finestra)
+  addBox(g, fw+0.04, 0.05, 0.10, x, y, z+0.07, m(trimCol));
+  addBox(g, 0.05, fh+0.04, 0.10, x, y, z+0.07, m(trimCol));
+  // davanzale
+  addBox(g, fw+0.22, 0.07, 0.20, x, y-fh/2-0.04, z+0.06, m(trimCol));
+}
+
+// Porta con telaio, pannelli e gradino
+function addPorta(g, x,y,z, trimCol, portaCol){
+  const pw=0.72, ph=1.15;
+  addBox(g, pw+0.16, ph+0.14, 0.15, x,y+ph/2,z, m(trimCol));       // telaio
+  addBox(g, pw,      ph,      0.08, x,y+ph/2,z+0.06, m(portaCol));  // pannello porta
+  // pannelli decorativi sulla porta
+  addBox(g, pw*0.7, ph*0.38, 0.06, x, y+ph*0.72, z+0.10, m(portaCol===0x5a3a1a?0x4a2a0a:0xd0c090));
+  addBox(g, pw*0.7, ph*0.38, 0.06, x, y+ph*0.28, z+0.10, m(portaCol===0x5a3a1a?0x4a2a0a:0xd0c090));
+  // maniglia
+  addBox(g, 0.06,0.06,0.09, x+pw*0.28, y+ph*0.52, z+0.13, m(0xd4af37));
+  // gradini
+  addBox(g, pw+0.5, 0.08, 0.38, x, 0.04, z+0.19, m(trimCol));
+  addBox(g, pw+0.3, 0.08, 0.28, x, 0.12, z+0.34, m(trimCol));
+}
+
+// Balcone con pavimento, ringhiera e montanti
+function addBalc(g, cx,y,z, largh, trimCol){
+  addBox(g, largh, 0.12, 0.85, cx, y, z+0.42, m(trimCol));
+  addBox(g, largh, 0.55, 0.07, cx, y+0.32, z+0.78, m(trimCol));
+  for(let bx=cx-largh/2+0.18; bx<=cx+largh/2-0.1; bx+=0.28){
+    addBox(g, 0.07,0.52,0.07, bx, y+0.32, z+0.78, m(trimCol));
+  }
+  // mensole sotto
+  for(let bx=cx-largh/2+0.3; bx<=cx+largh/2-0.2; bx+=largh*0.45){
+    addBox(g, 0.12, 0.5, 0.55, bx, y-0.3, z+0.2, m(trimCol));
+  }
+}
+
+// Cornicione/fascia sporgente
+function addCornic(g, w,d, y, trimCol){
+  addBox(g, w+0.3, 0.14, d+0.3, 0,y,0, m(trimCol));
+  addBox(g, w+0.3, 0.06, d+0.3, 0,y+0.1,0, m(trimCol));
+}
+
+// Tetto a capanna
+function addTettoCapanna(g, w,d,h, yBase, tettoCol, trimCol){
+  addCornic(g, w,d, yBase, trimCol);
+  const tetto = new THREE.Mesh(new THREE.CylinderGeometry(0,w*0.74,h,4), m(tettoCol));
+  tetto.rotation.y = Math.PI/4;
+  tetto.position.set(0, yBase+h/2+0.06, 0);
+  g.add(tetto);
+  // fascia sotto tetto
+  addBox(g, w+0.08, 0.12, d+0.08, 0, yBase+0.06, 0, m(trimCol));
+}
+
+// Camino dettagliato
+function addCamino(g, x,yBase, caminoH, mattCol, capCol){
+  addBox(g, 0.32,caminoH,0.32, x, yBase+caminoH/2, 0, m(mattCol));
+  addBox(g, 0.44,0.1,0.44,    x, yBase+caminoH+0.05, 0, m(capCol));
+  addBox(g, 0.28,0.06,0.28,   x, yBase+caminoH+0.12, 0, m(0x333333));
+}
+
+// Colonnina portico
+function addColonna(g, x,z, h, trimCol){
+  addCyl(g, 0.10,0.13,h,8, x,h/2,z, m(trimCol));
+  addBox(g, 0.24,0.12,0.24, x,h+0.06,z, m(trimCol));
+  addBox(g, 0.20,0.12,0.20, x,0.06,z,   m(trimCol));
+}
+
+// ================================================================
+//  TIPI DI EDIFICI
+// ================================================================
+
+// 1) CASA A DUE PIANI con portico, balcone, tutti i dettagli
+
+// ================================================================
+//  MERGE: riduce centinaia di draw call a poche decine per chunk
+//  Raggruppa tutte le mesh figli per materiale e le unisce.
+//  Chiamato su ogni chunk dopo la costruzione.
+// ================================================================
+function mergeChunkGeometries(group){
+  const byMat = new Map();
+
+  // Raccoglie tutte le mesh ricorsivamente
+  group.traverse(obj => {
+    if(!obj.isMesh || !obj.geometry) return;
+    // Converti a BufferGeometry se serve
+    const geo = obj.geometry.isBufferGeometry ? obj.geometry : new THREE.BufferGeometry().fromGeometry(obj.geometry);
+    const key = obj.material.uuid;
+    if(!byMat.has(key)) byMat.set(key, { mat: obj.material, geos: [] });
+    // Applica la trasformazione world (posizione/rotazione/scala) alla geometria
+    const clone = geo.clone();
+    obj.updateWorldMatrix(true, false);
+    clone.applyMatrix4(obj.matrixWorld);
+    // Porta al sistema locale del group
+    const invGroup = group.matrixWorld.clone().invert();
+    clone.applyMatrix4(invGroup);
+    byMat.get(key).geos.push(clone);
+  });
+
+  // Rimuove tutti i figli
+  while(group.children.length > 0) group.remove(group.children[0]);
+
+  // Aggiunge mesh merged (una per materiale)
+  byMat.forEach(({ mat, geos }) => {
+    if(geos.length === 0) return;
+    let merged;
+    if(geos.length === 1){
+      merged = geos[0];
+    } else {
+      // Merge manuale: concatena position/normal/uv buffers
+      const positions = [], normals = [], uvs = [];
+      const indices   = [];
+      let offset = 0;
+      geos.forEach(g => {
+        const pos = g.attributes.position;
+        const nor = g.attributes.normal;
+        const uv  = g.attributes.uv;
+        for(let i=0;i<pos.count;i++){
+          positions.push(pos.getX(i), pos.getY(i), pos.getZ(i));
+          if(nor) normals.push(nor.getX(i), nor.getY(i), nor.getZ(i));
+          if(uv)  uvs.push(uv.getX(i), uv.getY(i));
+        }
+        if(g.index){
+          const idx = g.index.array;
+          for(let i=0;i<idx.length;i++) indices.push(idx[i]+offset);
+        } else {
+          for(let i=0;i<pos.count;i++) indices.push(i+offset);
+        }
+        offset += pos.count;
+      });
+      merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.Float32BufferAttribute(positions,3));
+      if(normals.length) merged.setAttribute('normal', new THREE.Float32BufferAttribute(normals,3));
+      if(uvs.length)     merged.setAttribute('uv',     new THREE.Float32BufferAttribute(uvs,2));
+      merged.setIndex(indices);
+    }
+    group.add(new THREE.Mesh(merged, mat));
+  });
+}
+
+function casaDuePiani(s){
+  const g = new THREE.Group();
+  const cf1=P_FACC[s%P_FACC.length], cf2=P_FACC[(s+4)%P_FACC.length];
+  const ct=P_TETT[s%P_TETT.length], tr=P_TRIM[s%P_TRIM.length];
+  const W=3.6, H1=2.0, H2=1.8, D=2.6;
+
+  addBox(g, W,H1,D, 0,H1/2,0, m(cf1));      // piano terra
+  addBox(g, W,H2,D, 0,H1+H2/2,0, m(cf2));   // primo piano
+  addCornic(g, W,D, H1, tr);                  // fascia tra piani
+  addTettoCapanna(g, W,D,H2*0.65, H1+H2, ct, tr);
+
+  // finestre piano terra (fronte Z+)
+  addFin(g, -W*0.28, H1*0.58, D/2, 0.56,0.68, s,   tr);
+  addFin(g,  W*0.28, H1*0.58, D/2, 0.56,0.68, s+1, tr);
+  // finestre 1° piano
+  addFin(g, -W*0.28, H1+H2*0.55, D/2, 0.56,0.68, s+2, tr);
+  addFin(g,  W*0.28, H1+H2*0.55, D/2, 0.56,0.68, s+3, tr);
+  // finestre laterali
+  addFin(g, 0, H1*0.58,    -D/2, 0.56,0.68, s+4, tr);
+  addFin(g, 0, H1+H2*0.55, -D/2, 0.56,0.68, s+5, tr);
+
+  // porta con gradini
+  addPorta(g, 0,0,D/2, tr, 0x5a3a1a);
+
+  // portico: tettoia + colonne
+  addBox(g, W+0.2,0.12,0.95, 0,H1*0.06,D/2+0.47, m(tr));
+  addColonna(g, -(W/2-0.25), D/2+0.80, H1*0.9, tr);
+  addColonna(g,  (W/2-0.25), D/2+0.80, H1*0.9, tr);
+  addColonna(g,  0,           D/2+0.80, H1*0.9, tr);
+
+  // balcone primo piano
+  addBalc(g, 0, H1+0.06, D/2, W*0.65, tr);
+
+  // camino
+  const cH = 0.8; const caminoY = H1+H2+H2*0.62;
+  addCamino(g, W*0.28, caminoY, cH, 0x8b7355, tr);
+
+  // mensola decorativa sotto cornicione
+  for(let fx=-W/2+0.4; fx<=W/2-0.2; fx+=0.6){
+    addBox(g, 0.12,0.22,0.22, fx, H1-0.1, D/2+0.05, m(tr));
+  }
+  return g;
+}
+
+// 2) PALAZZO 3-4 PIANI con facciata ricca
+function palazzo(s){
+  const g = new THREE.Group();
+  const nP = 3+(s%2);
+  const cf=P_FACC[(s+5)%P_FACC.length], ct=P_TETT[(s+3)%P_TETT.length];
+  const tr=P_TRIM[(s+2)%P_TRIM.length];
+  const W=4.6+(s%3)*0.4, Hp=1.8, D=2.4;
+
+  for(let p=0; p<nP; p++){
+    const yb=p*Hp;
+    addBox(g, W,Hp,D, 0,yb+Hp/2,0, m(cf));
+    if(p<nP-1) addCornic(g, W,D, yb+Hp, tr);
+
+    // 3 finestre per piano
+    for(let f=0; f<3; f++){
+      const fx=(f-1)*(W/(3.2));
+      addFin(g, fx, yb+Hp*0.56, D/2, 0.54,0.72, s+p*3+f, tr);
+    }
+    // balconi ai piani superiori
+    if(p>0) addBalc(g, 0, yb+0.05, D/2, W*0.5, tr);
+  }
+  const hTot=nP*Hp;
+  addCornic(g, W,D, hTot, tr);
+  // parapetto sul tetto
+  addBox(g, W+0.3,0.55,0.12, 0,hTot+0.37,D/2+0.15, m(tr));
+  [-W/2+0.2, W/2-0.2].forEach(px=>{
+    addBox(g, 0.12,0.55,D+0.3, px,hTot+0.37,0, m(tr));
+  });
+  // portone grande
+  addPorta(g, 0,0,D/2, tr, 0x3a2510);
+  // bugna angolare (decorazione verticale agli angoli)
+  [-W/2+0.1, W/2-0.1].forEach(bx=>{
+    addBox(g, 0.18,hTot,0.18, bx,hTot/2,D/2, m(tr));
+  });
+
+  // Strisce neon verticali sugli angoli (30% dei palazzi)
+  if(s%3===0){
+    const neonCols=[0x00ffff,0xff00ff,0x00ff88,0xff8800];
+    const nc=neonCols[s%neonCols.length];
+    // MeshBasicMaterial non risente dell'illuminazione → sembra luminoso
+    const neonMat=new THREE.MeshBasicMaterial({color:nc});
+    [-W/2+0.06, W/2-0.06].forEach(nx=>{
+      const neon=new THREE.Mesh(new THREE.BoxGeometry(0.06,hTot,0.06),neonMat);
+      neon.position.set(nx,hTot/2,D/2+0.02);
+      g.add(neon);
+      // Sprite glow neon (si fonde con AdditiveBlending)
+      const gn=creaGlow(nc, 1.2, 0.55);
+      gn.position.set(nx, hTot*0.5, D/2+0.05);
+      g.add(gn);
+      const gn2=creaGlow(nc, 2.5, 0.18);
+      gn2.position.set(nx, hTot*0.5, D/2+0.02);
+      g.add(gn2);
+    });
+  }
+  return g;
+}
+
+// 3) NEGOZIO con vetrina, insegna, tenda
+function negozio(s){
+  const g = new THREE.Group();
+  const cf=P_FACC[(s*2)%P_FACC.length], ct=P_TETT[(s+1)%P_TETT.length];
+  const tr=P_TRIM[(s+1)%P_TRIM.length];
+  const insC=[0x1a4a9a,0x9a1a1a,0x1a7a3a,0x7a3a9a][s%4];
+  const W=3.0+(s%3)*0.35, H=2.5, D=2.2;
+
+  addBox(g, W,H,D, 0,H/2,0, m(cf));
+  // tetto piatto con cornicione
+  addBox(g, W+0.3,0.25,D+0.3, 0,H+0.125,0, m(ct));
+  addBox(g, W+0.3,0.5,0.12,   0,H+0.49,D/2+0.15, m(tr));
+
+  // vetrina grande
+  addBox(g, W*0.72,H*0.52,0.15, 0,H*0.34,D/2, m(tr));
+  addBox(g, W*0.64,H*0.44,0.08, 0,H*0.34,D/2+0.06, m(P_FWIN[s%P_FWIN.length]));
+  // divisori vetrina
+  addBox(g, 0.06,H*0.44,0.1, -W*0.22, H*0.34, D/2+0.06, m(tr));
+  addBox(g, 0.06,H*0.44,0.1,  W*0.22, H*0.34, D/2+0.06, m(tr));
+
+  // porta laterale
+  addPorta(g, W*0.33, 0, D/2, tr, 0xd0c090);
+
+  // insegna con bordo
+  addBox(g, W*0.82,0.48,0.20, 0,H*0.76,D/2+0.05, m(insC));
+  addBox(g, W*0.82+0.1,0.48+0.08,0.16, 0,H*0.76,D/2+0.03, m(tr));
+
+  // tenda parasole (geometria tria)
+  const tw=W*0.36;
+  const tv = new Float32Array([
+    -tw,0,0,   tw,0,0,   tw,-0.28,0.82,
+    -tw,0,0,   tw,-0.28,0.82, -tw,-0.28,0.82
+  ]);
+  const tg = new THREE.BufferGeometry();
+  tg.setAttribute('position', new THREE.BufferAttribute(tv,3));
+  tg.computeVertexNormals();
+  const tenda = new THREE.Mesh(tg, mDbl([0xe85050,0x50a050,0x5050e8,0xe8a050][s%4]));
+  tenda.position.set(0,H*0.57,D/2+0.02);
+  g.add(tenda);
+
+  // finestre in alto
+  addFin(g, -W*0.28, H*0.85, D/2, 0.44,0.38, s+2, tr);
+  addFin(g,  W*0.28, H*0.85, D/2, 0.44,0.38, s+3, tr);
+
+  return g;
+}
+
+// 4) VILLETTA bassa con giardino/recinzione
+function villetta(s){
+  const g = new THREE.Group();
+  const cf=P_FACC[(s+2)%P_FACC.length], ct=P_TETT[(s+4)%P_TETT.length];
+  const tr=P_TRIM[s%P_TRIM.length];
+  const W=2.6, H=1.9, D=2.2;
+
+  addBox(g, W,H,D, 0,H/2,0, m(cf));
+  addTettoCapanna(g, W,D,H*0.55, H, ct, tr);
+
+  addFin(g, -W*0.27, H*0.57, D/2, 0.50,0.60, s,   tr);
+  addFin(g,  W*0.27, H*0.57, D/2, 0.50,0.60, s+1, tr);
+  addFin(g,  0,      H*0.57, -D/2, 0.50,0.60, s+2, tr);
+  addPorta(g, 0,0,D/2, tr, 0x5a3a1a);
+
+  // fascia basamento
+  addBox(g, W+0.1,0.28,D+0.1, 0,0.14,0, m(tr));
+
+  // camino piccolo
+  addCamino(g, W*0.3, H+H*0.5, 0.55, 0x8b7355, tr);
+
+  // recinzione davanti
+  const rL=W+0.6;
+  addBox(g, rL,0.08,0.06, 0,0.55,D/2+0.65, m(tr));
+  addBox(g, rL,0.08,0.06, 0,0.28,D/2+0.65, m(tr));
+  for(let rx=-rL/2+0.2; rx<=rL/2-0.1; rx+=0.32){
+    addBox(g, 0.07,0.6,0.07, rx,0.3,D/2+0.65, m(tr));
+  }
+  return g;
+}
+
+// 5) ALBERO REALISTICO — tronco con rami, chioma irregolare a sfere
+function albero(s){
+  // Albero ottimizzato: tronco + 3 sfere (invece di 10+ mesh)
+  const g = new THREE.Group();
+  const fm=[MAT.foglie1,MAT.foglie2,MAT.foglie3][s%3];
+  const H=2.8+(s%4)*0.45;
+  addCyl(g,0.13,0.18,H*0.35,5,0,H*0.175,0,MAT.tronco);
+  // 3 rami rapidi come cilindri
+  const nRami=2+(s%2);
+  for(let r=0;r<nRami;r++){
+    const ang=(r/nRami)*Math.PI*2+s*0.8;
+    const rLen=0.7+(s+r*3)%4*0.18;
+    addCyl(g,0.04,0.08,rLen,4,Math.cos(ang)*rLen*0.45,H*0.6+0.1,Math.sin(ang)*rLen*0.45,MAT.tronco);
+  }
+  // Chioma: 2 sfere invece di 7
+  const r0=0.65+(s%3)*0.12;
+  const sph1=new THREE.Mesh(new THREE.SphereGeometry(r0,5,4),fm);
+  sph1.position.set(0,H*0.82,0); g.add(sph1);
+  const sph2=new THREE.Mesh(new THREE.SphereGeometry(r0*0.72,5,4),fm);
+  sph2.position.set(Math.cos(s)*r0*0.6,H*0.95,Math.sin(s)*r0*0.6); g.add(sph2);
+  return g;
+}
+
+// ── LAMPIONE ────────────────────────────────────────────────────
+function creaLampione(lato){
+  const g = new THREE.Group();
+  addCyl(g, 0.065,0.11,4.8,8, 0,2.4,0, MAT.palo);
+  addCyl(g, 0.14,0.14,0.14,8, 0,2.05,0, MAT.palo);
+  const bl=1.6;
+  addBox(g, bl,0.09,0.09, -lato*bl/2,4.78,0, MAT.palo);
+  addBox(g, 0.48,0.08,0.48, -lato*bl,4.86,0, MAT.cappello);
+  addBox(g, 0.28,0.24,0.28, -lato*bl,4.65,0, MAT.lanterna);
+
+  // Sprite glow giallo caldo — gratis in FPS, sempre rivolto verso la camera
+  const glow = creaGlow(0xffdd88, 2.2, 0.65);
+  glow.position.set(-lato*bl, 4.65, 0);
+  g.add(glow);
+
+  // Corona più grande e tenue (alone esterno)
+  const corona = creaGlow(0xff9922, 4.5, 0.20);
+  corona.position.set(-lato*bl, 4.65, 0);
+  g.add(corona);
+
+  return g;
+}
+
+// ================================================================
+//  GENERATORE DI SEQUENZE URBANISTICHE
+//
+//  Produce una sequenza di tipi con queste regole:
+//  - Non più di 2 dello stesso tipo consecutivi
+//  - Occasionalmente 2 uguali di fila (20% di probabilità)
+//  - Mix naturale tra tutti i tipi, senza pattern fissi
+//  - Alberi: solo ogni ~50 unità, sempre arretrati
+// ================================================================
+function generaSequenza(seed, lunghezzaMax){
+  const EDIF_TIPI = ['casa2','palazzo','negozio','villetta'];
+  const W_EDIF    = { casa2:3.8, palazzo:4.8, negozio:3.4, villetta:2.8 };
+
+  const seq = [];   // [{tipo, largh, gap}]
+  let totale = 0;
+  let prevTipo = null, prevPrevTipo = null;
+  let distDalUltimoAlbero = 0;
+
+  // LCG pseudo-random deterministica dal seed
+  let rng = seed * 1664525 + 1013904223;
+  function rand(){ rng=(rng*1664525+1013904223)&0xffffffff; return (rng>>>0)/0xffffffff; }
+  function randInt(n){ return Math.floor(rand()*n); }
+
+  while(totale < lunghezzaMax - 2){
+    distDalUltimoAlbero += 1;
+
+    // Albero saltuario ogni 45-60 unità, arretrato
+    if(distDalUltimoAlbero >= 45 + randInt(15)){
+      const gap = 0.5 + rand()*0.8;
+      seq.push({ tipo:'albero', largh:1.8, gap });
+      totale += 1.8 + gap;
+      distDalUltimoAlbero = 0;
+      prevTipo = 'albero'; prevPrevTipo = null;
+      continue;
+    }
+
+    // Costruisci pool di tipi validi (evita tripla consecutiva)
+    let pool = EDIF_TIPI.filter(t => !(t===prevTipo && t===prevPrevTipo));
+
+    // 20%: ripeti il tipo precedente (coppia uguale)
+    let tipo;
+    if(prevTipo && prevTipo!=='albero' && rand()<0.20){
+      tipo = prevTipo;
+    } else {
+      // Rimuovi il tipo precedente dal pool se già usato due volte
+      const filtered = prevTipo===prevPrevTipo
+        ? pool.filter(t=>t!==prevTipo)
+        : pool;
+      tipo = filtered[randInt(filtered.length)];
+    }
+
+    const largh = W_EDIF[tipo];
+    if(totale + largh > lunghezzaMax) break;
+
+    // Gap variabile: tra edifici diversi gap maggiore, tra simili minore
+    const gapBase = tipo===prevTipo ? 0.5 : 0.8;
+    const gap = gapBase + rand()*0.9;
+
+    seq.push({ tipo, largh, gap, seed: Math.floor(rand()*1000) });
+    totale += largh + gap;
+
+    prevPrevTipo = prevTipo;
+    prevTipo = tipo;
+  }
+
+  return seq;
+}
+
+function costruisciLato(g, lato, seed){
+  const D_MAP = { casa2:2.6, palazzo:2.4, negozio:2.2, villetta:2.2 };
+  const ALBERO_X_EXTRA = 7.0;  // alberi arretrati di 7 unità dal bordo marciapiede
+
+  const seq = generaSequenza(seed, CHUNK_L - 1.0);
+  let cursor = -CHUNK_L/2 + 0.6;
+
+  seq.forEach(item => {
+    if(cursor > CHUNK_L/2 - 0.5) return;
+
+    const { tipo, largh, gap } = item;
+    const s = item.seed || (Math.abs(Math.round(seed+cursor*7)) % 1000);
+
+    let edif;
+    if(tipo === 'albero'){
+      edif = albero(s);
+      edif.rotation.y = 0;
+      // Arretrato di 7 unità in più rispetto agli edifici
+      const xAlb = lato*(xEdge + ALBERO_X_EXTRA + 0.5 + (s%5)*0.4);
+      edif.position.set(xAlb, 0, cursor + largh/2);
+    } else {
+      switch(tipo){
+        case 'casa2':    edif = casaDuePiani(s); break;
+        case 'palazzo':  edif = palazzo(s);      break;
+        case 'negozio':  edif = negozio(s);      break;
+        default:         edif = villetta(s);      break;
+      }
+      const depth  = D_MAP[tipo];
+      const offset = depth/2 + 0.05;
+      edif.rotation.y = lato > 0 ? -Math.PI/2 : Math.PI/2;
+      edif.position.set(lato*(xEdge + offset), 0, cursor + largh/2);
+    }
+
+    g.add(edif);
+    cursor += largh + gap;
+  });
+}
+
+// ================================================================
+//  EDIFICI DI SFONDO
+//  Strutture grandi visibili in lontananza: teatro, museo, cinema,
+//  palazzo di uffici, caserma, parco, chiesa, torre, ecc.
+// ================================================================
+
+function teatroMuseo(s){
+  const g = new THREE.Group();
+  const cf = P_FACC[(s+6)%P_FACC.length];
+  const tr = P_TRIM[(s+1)%P_TRIM.length];
+  const W=7+s%3, H=5+s%3, D=4;
+  // Corpo
+  addBox(g, W,H,D, 0,H/2,0, m(cf));
+  // Colonnato frontale (6 colonne)
+  for(let i=0;i<6;i++){
+    const cx = -W/2+0.6+i*(W-1.2)/5;
+    addCyl(g,0.18,0.22,H*0.82,8, cx,H*0.41,D/2+0.18, m(tr));
+    addBox(g,0.38,0.12,0.38, cx,H*0.82+0.06,D/2+0.18, m(tr));
+  }
+  // Frontone triangolare
+  addBox(g, W+0.4,0.18,D+0.3, 0,H+0.09,0, m(tr));
+  const fGeo = new THREE.BufferGeometry();
+  const fv = new Float32Array([-W/2-0.2,0,0, W/2+0.2,0,0, 0,H*0.32,0]);
+  fGeo.setAttribute('position',new THREE.BufferAttribute(fv,3));
+  fGeo.computeVertexNormals();
+  const front = new THREE.Mesh(fGeo, new THREE.MeshLambertMaterial({color:tr,side:THREE.DoubleSide}));
+  front.position.set(0,H+0.09,D/2+0.05);
+  g.add(front);
+  // Gradini larghi
+  for(let gs=0;gs<3;gs++){
+    addBox(g,W+0.3+gs*0.4,0.15,0.45, 0,gs*0.15,D/2+0.22+gs*0.45, m(tr));
+  }
+  // Finestre
+  for(let fi=0;fi<4;fi++){
+    const fx=(fi-1.5)*(W/4.5);
+    addFin(g,fx,H*0.55,D/2,0.55,0.80,s+fi,tr);
+  }
+  return g;
+}
+
+function cinema(s){
+  const g = new THREE.Group();
+  const cf=P_FACC[(s+1)%P_FACC.length], tr=P_TRIM[s%P_TRIM.length];
+  const W=6, H=4.5, D=3.5;
+  addBox(g,W,H,D,0,H/2,0,m(cf));
+  // Tetto piatto con cornicione
+  addBox(g,W+0.4,0.22,D+0.4,0,H+0.11,0,m(tr));
+  // Grande insegna luminosa
+  addBox(g,W*0.85,0.9,0.22,0,H*0.82,D/2+0.06,m(0x1a1a2e));
+  addBox(g,W*0.78,0.70,0.18,0,H*0.82,D/2+0.14,m([0xff6b35,0xe91e8c,0x00bcd4][s%3]));
+  // Finestre arched (simulazione)
+  for(let i=0;i<3;i++){
+    const fx=(i-1)*(W/3.2);
+    addBox(g,0.60,1.10,0.14,fx,H*0.38,D/2+0.04,m(tr));
+    addBox(g,0.46,0.95,0.08,fx,H*0.38,D/2+0.12,m(P_FWIN[(s+i)%P_FWIN.length]));
+  }
+  // Marquee (pensilina ingresso)
+  addBox(g,W*0.70,0.14,1.1,0,H*0.22,D/2+0.55,m(tr));
+  addCyl(g,0.08,0.10,H*0.22,6,-W*0.28,H*0.11,D/2+0.95,m(tr));
+  addCyl(g,0.08,0.10,H*0.22,6, W*0.28,H*0.11,D/2+0.95,m(tr));
+  addPorta(g,0,0,D/2,tr,0x1a1a2e);
+  return g;
+}
+
+function chiesa(s){
+  const g = new THREE.Group();
+  const cf=0xf5f0e8, tr=0xd0c8b8;
+  const W=4.5, H=4, D=5;
+  addBox(g,W,H,D,0,H/2,0,m(cf));
+  // Campanile laterale
+  addBox(g,1.4,H*1.8,1.4,W*0.42,H*0.9,0,m(cf));
+  addCyl(g,0,0.85,H*0.4,4,W*0.42,H*1.8+H*0.2,0,m(0x8b7355));
+  // Rosone circolare (finestra rotonda)
+  addCyl(g,0.65,0.65,0.12,12,0,H*0.70,D/2+0.04,m(0x3a3a3a));
+  addCyl(g,0.50,0.50,0.10,12,0,H*0.70,D/2+0.10,m(P_FWIN[s%P_FWIN.length]));
+  // Portale arcuato
+  addBox(g,1.0,1.6,0.14,0,0.8,D/2+0.04,m(tr));
+  addBox(g,0.72,1.3,0.08,0,0.75,D/2+0.12,m(0x5a3a1a));
+  // Frontone
+  addBox(g,W+0.3,0.16,D+0.3,0,H+0.08,0,m(tr));
+  const fGeo=new THREE.BufferGeometry();
+  const fv=new Float32Array([-W/2-0.15,0,0,W/2+0.15,0,0,0,H*0.28,0]);
+  fGeo.setAttribute('position',new THREE.BufferAttribute(fv,3));
+  fGeo.computeVertexNormals();
+  const fmesh=new THREE.Mesh(fGeo,new THREE.MeshLambertMaterial({color:cf,side:THREE.DoubleSide}));
+  fmesh.position.set(0,H+0.08,D/2+0.06);
+  g.add(fmesh);
+  return g;
+}
+
+function torrePalazioUffici(s){
+  const g = new THREE.Group();
+  const cf=P_FACC[(s+7)%P_FACC.length], tr=P_TRIM[s%P_TRIM.length];
+  const W=4.5+(s%3)*0.5, D=3.0;
+  const nPiani=5+s%4, Hp=1.6;
+  const Htot=nPiani*Hp;
+  addBox(g,W,Htot,D,0,Htot/2,0,m(cf));
+  // Finestre per piano: griglia regolare
+  for(let p=0;p<nPiani;p++){
+    for(let f=0;f<3;f++){
+      const fx=(f-1)*(W/3.5);
+      addFin(g,fx,p*Hp+Hp*0.55,D/2,0.50,0.65,s+p*3+f,tr);
+    }
+    if(p<nPiani-1) addBox(g,W+0.1,0.10,D+0.1,0,p*Hp+Hp,0,m(tr));
+  }
+  // Tetto con parapetto
+  addBox(g,W+0.3,0.20,D+0.3,0,Htot+0.10,0,m(tr));
+  addBox(g,W+0.3,0.50,0.12,0,Htot+0.45,D/2+0.15,m(tr));
+  // Ingresso
+  addPorta(g,0,0,D/2,tr,0x2a1a0a);
+  return g;
+}
+
+function caserma(s){
+  const g = new THREE.Group();
+  const cf=0x8a9e7a, tr=0xd0c8b8;
+  const W=8, H=3.2, D=3.5;
+  addBox(g,W,H,D,0,H/2,0,m(cf));
+  addBox(g,W+0.3,0.22,D+0.3,0,H+0.11,0,m(tr));
+  // Finestre regolari a griglia
+  for(let p=0;p<2;p++){
+    for(let f=0;f<5;f++){
+      const fx=(f-2)*(W/5.5);
+      addFin(g,fx,p*H*0.5+H*0.3,D/2,0.48,0.60,s+f,0xd0c8b8);
+    }
+  }
+  // Portone centrale grande
+  addBox(g,1.2,1.8,0.16,0,0.9,D/2+0.04,m(tr));
+  addBox(g,0.9,1.6,0.08,0,0.9,D/2+0.12,m(0x3a3a3a));
+  // Inferriate (grate sulle finestre)
+  for(let f=0;f<5;f++){
+    const fx=(f-2)*(W/5.5);
+    addBox(g,0.06,0.60,0.06,fx-0.18,H*0.3,D/2+0.15,m(0x444444));
+    addBox(g,0.06,0.60,0.06,fx+0.18,H*0.3,D/2+0.15,m(0x444444));
+  }
+  // Bandiera
+  addCyl(g,0.03,0.03,3.5,5,W*0.42,H+0.10,0,m(0x888888));
+  addBox(g,0.8,0.4,0.04,W*0.42+0.48,H+3.1,0.02,m(0x33aa33));
+  return g;
+}
+
+function parcoAlberato(s, largh){
+  const g = new THREE.Group();
+  const L = largh || 8;
+  // Prato verde chiaro
+  addBox(g,L,0.12,CHUNK_L*0.85,0,-0.05,0,m(0x3aaa4a));
+  // Sentiero centrale
+  addBox(g,0.8,0.13,CHUNK_L*0.80,0,-0.04,0,m(0xc8b890));
+  // Alberi sparsi
+  for(let i=0;i<5;i++){
+    const a=albero((s+i*37)%1000);
+    a.position.set(
+      (((s+i*13)%7)-3)*L/8,
+      0,
+      -CHUNK_L/2*0.75 + i*(CHUNK_L*0.75/4.5)
+    );
+    a.scale.setScalar(0.7+Math.random()*0.5);
+    g.add(a);
+  }
+  // Panchine (semplici rettangoli)
+  for(let i=0;i<3;i++){
+    const bx = ((i%2===0)?1:-1)*L*0.28;
+    addBox(g,1.0,0.25,0.40, bx,0.12,-CHUNK_L/4+i*(CHUNK_L/3.5),m(0x8b6914));
+    addBox(g,0.08,0.50,0.08, bx-0.38,0.25,-CHUNK_L/4+i*(CHUNK_L/3.5),m(0x5a3a1a));
+    addBox(g,0.08,0.50,0.08, bx+0.38,0.25,-CHUNK_L/4+i*(CHUNK_L/3.5),m(0x5a3a1a));
+  }
+  return g;
+}
+
+// ================================================================
+//  SFONDO PROCEDURALE
+//  Piazza edifici grandi a 3 livelli di profondità:
+//  Layer A: 8-16 unità oltre i primi edifici (strade parallele)
+//  Layer B: 18-30 unità (retrostanti, grandi strutture)
+//  Layer C: 35-55 unità (skyline lontano, torri)
+// ================================================================
+
+// ================================================================
+//  STADIO  (ogni ~500m, occupa entrambi i lati)
+// ================================================================
+function creaStadio(s){
+  const g = new THREE.Group();
+  const R = 14, H = 8, D = 20; // dimensioni enormi
+  const cf = P_FACC[(s+2)%P_FACC.length];
+  const tr = P_TRIM[s%P_TRIM.length];
+
+  // Corpo ellittico simulato con 3 box
+  addBox(g, R*2, H, D, 0, H/2, 0, m(cf));
+  addBox(g, R*2+2, 0.24, D+2, 0, H+0.12, 0, m(tr)); // cornicione
+  // Gradinate laterali (effetto curvo con 5 gradini)
+  for(let gr=0;gr<5;gr++){
+    addBox(g, R*2+gr*0.5, 0.4, D-gr*1.2, 0, H*0.18+gr*0.5, 0, m(0x888888));
+  }
+  // Torri faro ai 4 angoli
+  [[-R+1,-D/2+1],[R-1,-D/2+1],[-R+1,D/2-1],[R-1,D/2-1]].forEach(([fx,fz])=>{
+    addCyl(g,0.25,0.3,H+5,6,fx,H/2+2.5,fz,m(0x666666));
+    addBox(g,0.8,0.4,0.8,fx,H+5.2,fz,m(0xffd966));
+  });
+  // Cancelli d'ingresso (3 portali frontali)
+  for(let ci=-1;ci<=1;ci++){
+    addBox(g,2.2,H*0.55,0.3,ci*(R*0.55),H*0.27,-D/2,m(tr));
+    addBox(g,2.0,H*0.50,0.2,ci*(R*0.55),H*0.25,-D/2+0.06,m(0x222222));
+  }
+  // Scritta simulata (strisce decorative)
+  addBox(g,R*1.4,0.6,0.2,0,H*0.72,-D/2,m(0x1144cc));
+  // Prato manto erboso interno
+  addBox(g,R*1.6,0.3,D*0.7,0,0.15,0,m(0x2d9a3a));
+  // Linee campo
+  addBox(g,R*1.55,0.32,0.2,0,0.16,0,m(0xffffff));
+  addBox(g,0.2,0.32,D*0.65,0,0.16,0,m(0xffffff));
+  addBox(g,R*0.7,0.32,D*0.45,0,0.17,0,m(0x1a7a2a));
+  // Parcheggio esterno stadio
+  const pOuter = new THREE.Mesh(new THREE.BoxGeometry(R*2+6,0.14,D+10),m(0x1c1c1c));
+  pOuter.position.set(0,-0.01,0);
+  g.add(pOuter);
+  // Auto nel parcheggio
+  const carCols=[0x2244cc,0xcc3322,0x228844,0xccaa22,0x888888];
+  for(let ci=0;ci<12;ci++){
+    const cx=((ci%4)-1.5)*5, cz=-D/2-2-Math.floor(ci/4)*2.8;
+    addBox(g,1.6,0.45,2.8,cx,0.22,cz,m(carCols[ci%5]));
+    addBox(g,1.2,0.32,1.5,cx,0.68,cz-0.2,m(carCols[ci%5]));
+  }
+  return g;
+}
+
+// ================================================================
+//  STAZIONE SPAZIALE + RAZZO  (ogni ~1000m)
+// ================================================================
+function creaStazioneSpaziale(s){
+  const g = new THREE.Group();
+
+  // ── EDIFICIO STAZIONE (grande hangar futuristico) ────────────
+  const W=14, H=10, D=18;
+  addBox(g,W,H,D,0,H/2,0,m(0x3a4a5a));         // hangar principale
+  addBox(g,W*0.6,H*1.3,D*0.5,0,H*0.65,0,m(0x2a3a4a)); // torre centrale
+  addBox(g,W+0.5,0.3,D+0.5,0,H+0.15,0,m(0x4a8acc));   // tetto blu
+  // Pannelli solari (ali laterali)
+  [-1,1].forEach(l=>{
+    addBox(g,6,0.15,D*0.7,l*(W/2+3.5),H*0.85,0,m(0x1a3a6a));
+    // Celle solari
+    for(let sc=0;sc<4;sc++){
+      addBox(g,1.2,0.2,D*0.15,l*(W/2+1.5+sc*1.1),H*0.86,0,m(0x4466aa));
+    }
+  });
+  // Antenne radar
+  addCyl(g,0.1,0.1,4,6,W*0.3,H+0.3,0,m(0x888888));
+  addBox(g,2.5,0.12,2.5,W*0.3,H+4.2,0,m(0xaaaaaa));
+  addCyl(g,0.08,0.08,3,6,-W*0.25,H*1.3+0.3,0,m(0x888888));
+  addBox(g,1.8,0.10,1.8,-W*0.25,H*1.3+3.2,0,m(0xaaaaaa));
+  // Sfere radar
+  addCyl(g,0.6,0.6,0.5,12,W*0.3,H+4.4,0,m(0xdddddd));
+  // Finestre illuminate
+  for(let p=0;p<3;p++){
+    for(let f=0;f<4;f++){
+      addBox(g,0.7,0.55,0.14,(f-1.5)*3,p*2.2+1.6,-D/2,m([0x00ffcc,0x00ccff,0xffcc00][p%3]));
+    }
+  }
+  // Portellone hangar
+  addBox(g,W*0.65,H*0.6,0.3,0,H*0.3,-D/2,m(0x2a2a3a));
+  [-1,1].forEach(l=>addBox(g,0.5,H*0.6,0.25,l*W*0.3,H*0.3,-D/2+0.04,m(0x4a6a8a)));
+  // Logo (cerchio colorato)
+  addCyl(g,1.2,1.2,0.18,12,0,H*0.72,-D/2+0.06,m(0x0088cc));
+  addCyl(g,0.7,0.7,0.20,12,0,H*0.72,-D/2+0.12,m(0xffffff));
+
+  // ── RAMPA DI LANCIO + RAZZO ──────────────────────────────────
+  // Piattaforma
+  const xRamp = W*0.55+8;
+  addBox(g,10,0.5,10,xRamp,0.25,0,m(0x555555));
+  addBox(g,8,0.3,8,xRamp,0.65,0,m(0x666666));
+  // Bracci supporto rampa (4)
+  [[3,3],[-3,3],[3,-3],[-3,-3]].forEach(([bx,bz])=>{
+    addCyl(g,0.2,0.25,3.5,6,xRamp+bx,1.75,bz,m(0x555555));
+  });
+  // Torretta supporto
+  addBox(g,0.6,16,0.6,xRamp+3.5,8,0,m(0x444444));
+  addBox(g,2.5,0.2,0.5,xRamp+2.0,14,0,m(0x444444)); // braccio
+
+  // ── RAZZO ────────────────────────────────────────────────────
+  const rx = xRamp;
+  // Corpo razzo (cilindro alto)
+  addCyl(g,0.9,1.0,12,10,rx,6,0,m(0xeeeeee));
+  // Ogiva (punta)
+  addCyl(g,0,0.9,3.5,10,rx,12.75,0,m(0xeeeeee));
+  // Strisce rosse decorative
+  addBox(g,2.0,0.5,0.5,rx,10.5,1.0,m(0xcc2222));
+  addBox(g,2.0,0.5,0.5,rx,10.5,-1.0,m(0xcc2222));
+  // Finestre oblò
+  for(let ow=0;ow<3;ow++){
+    addCyl(g,0.25,0.25,0.12,8,rx+Math.sin(ow/3*Math.PI*2)*0.95,8+ow*1.2,Math.cos(ow/3*Math.PI*2)*0.95,m(0x4aa8dd));
+  }
+  // Logo NASA-style
+  addBox(g,2.0,0.5,0.15,rx,7.5,0.98,m(0x1144cc));
+  // Ali stabilizzatori (4)
+  for(let fi=0;fi<4;fi++){
+    const fa = (fi/4)*Math.PI*2;
+    const fw=new THREE.Mesh(new THREE.BufferGeometry(), m(0xdddddd));
+    const fv=new Float32Array([
+      0,0,0,
+      Math.cos(fa)*2.2, -2.5, Math.sin(fa)*2.2,
+      Math.cos(fa)*0.5, 0, Math.sin(fa)*0.5,
+    ]);
+    fw.geometry.setAttribute('position',new THREE.BufferAttribute(fv,3));
+    fw.geometry.computeVertexNormals();
+    fw.position.set(rx, 0.5, 0);
+    g.add(fw);
+  }
+  // Ugelli motore (3)
+  for(let ui=0;ui<3;ui++){
+    const ua=(ui/3)*Math.PI*2;
+    addCyl(g,0.25,0.35,0.8,8,rx+Math.cos(ua)*0.55,-0.4+0.4,Math.sin(ua)*0.55,m(0x888855));
+  }
+  // Fumo di base (sfere bianche)
+  for(let sf=0;sf<5;sf++){
+    const sph=new THREE.Mesh(new THREE.SphereGeometry(0.5+sf*0.3,5,4),
+      new THREE.MeshLambertMaterial({color:0xdddddd,transparent:true,opacity:0.5-sf*0.08}));
+    sph.position.set(rx+(Math.random()-0.5)*1.5, -sf*0.5, (Math.random()-0.5)*1.5);
+    g.add(sph);
+  }
+
+  return g;
+}
+
+function costruisciSfondo(g, lato, seed){
+  // Versione ottimizzata: sfondo semplificato, pochi box colorati
+  // I dettagli scompaiono con la nebbia a 68 unità comunque
+  const S = lato;
+  let rng = ((seed * 1664525) ^ 0xdeadbeef) >>> 0;
+  function rand(){ rng=(rng*1664525+1013904223)>>>0; return rng/0xffffffff; }
+  function ri(n){ return Math.floor(rand()*n); }
+
+  // ── FERMATA BUS (25% probabilità) ────────────────────────────
+  if(rand() > 0.75){
+    const bzOff = (rand()-0.5)*CHUNK_L*0.40;
+    const bx = S*(xEdge - MARC_W*0.28);
+    addBox(g,0.07,2.7,0.07,bx,1.35,bzOff-1.1,m(0x777777));
+    addBox(g,0.07,2.7,0.07,bx,1.35,bzOff+1.1,m(0x777777));
+    addBox(g,0.07,2.7,2.3,bx+S*0.06,1.35,bzOff,m(0x777777));
+    addBox(g,0.16,0.10,2.4,bx,2.72,bzOff,m(0x88bbdd));
+    const px=S*(xEdge-MARC_W*0.72);
+    addCyl(g,0.038,0.042,3.6,5,px,1.8,bzOff-1.3,m(0xdddddd));
+    addBox(g,0.12,0.70,0.38,px,3.45,bzOff-1.3,m(0x1a55cc));
+    addBox(g,0.10,0.22,0.28,px,3.72,bzOff-1.3,m(0xffffff));
+  }
+
+  // ── PARCHEGGIO (50% probabilità, semplice) ───────────────────
+  const xPark = 13.5 + rand()*2;
+  const parkW = 2.5 + rand()*1.5;
+  if(rand() > 0.5){
+    addBox(g,parkW,0.14,CHUNK_L,S*(xPark+parkW/2),-0.005,0,m(0x1c1c1c));
+    // Solo linee stalli, no auto
+    for(let pz=-CHUNK_L/2+1.5;pz<CHUNK_L/2-0.5;pz+=2.5){
+      addBox(g,parkW*0.85,0.16,0.10,S*(xPark+parkW/2),0.01,pz,m(0xffffff));
+    }
+    // Cartello P
+    addBox(g,0.50,0.50,0.06,S*(xPark+0.4),2.1,-CHUNK_L/2+2.0,m(0x1144cc));
+  } else {
+    // Fascia verde al posto del parcheggio
+    addBox(g,parkW,0.12,CHUNK_L,S*(xPark+parkW/2),-0.01,0,m(0x3aaa4a));
+    const a=albero((seed+71)%1000);
+    a.position.set(S*(xPark+rand()*parkW*0.5),0,rand()*CHUNK_L*0.3-CHUNK_L/6);
+    a.scale.setScalar(0.5);
+    g.add(a);
+  }
+
+  // ── MARCIAPIEDE + STRADA SECONDARIA ──────────────────────────
+  const xSW=xPark+parkW, swW=1.0+rand()*0.5;
+  addBox(g,swW,0.13,CHUNK_L,S*(xSW+swW/2),-0.01,0,MAT.marc);
+
+  if(rand()>0.25){
+    const r2W=4.0+rand()*1.5, xR2=xSW+swW;
+    addBox(g,r2W,0.15,CHUNK_L,S*(xR2+r2W/2),0,0,m(0x181818));
+    for(let dz=-CHUNK_L/2+2;dz<CHUNK_L/2;dz+=3.5){
+      addBox(g,0.12,0.16,1.8,S*(xR2+r2W/2),0.09,dz,MAT.linea);
+    }
+    // Lampione
+    const lz2=-CHUNK_L/4+rand()*CHUNK_L/2;
+    addBox(g,0.15,4.5,0.15,S*(xSW+0.6),2.25,lz2,MAT.palo);
+    addBox(g,0.22,0.18,0.22,S*(xSW+0.6+S*1.2),4.16,lz2,MAT.lanterna);
+
+    const sw2W=1.0+rand()*0.4, xSW2=xR2+r2W;
+    addBox(g,sw2W,0.13,CHUNK_L,S*(xSW2+sw2W/2),-0.01,0,MAT.marc);
+    
+    // ── EDIFICI LAYER B (1 per chunk, semplice) ─────────────
+    const xB=xSW2+sw2W+0.2;
+    const ls2=(Math.abs(Math.round(seed*3.7+10))%1000);
+    const tipiB=['palazzo','casa2','negozio','villetta'];
+    const tipoB=tipiB[ls2%4];
+    let edB, wB, dB;
+    switch(tipoB){
+      case 'palazzo':edB=torrePalazioUffici(ls2);wB=5;dB=3;break;
+      case 'casa2':  edB=casaDuePiani(ls2);      wB=3.8;dB=2.6;break;
+      case 'negozio':edB=negozio(ls2);           wB=3.4;dB=2.2;break;
+      default:       edB=villetta(ls2);           wB=2.8;dB=2.2;break;
+    }
+    edB.rotation.y=S>0?-Math.PI/2:Math.PI/2;
+    edB.position.set(S*(xB+dB/2+0.1),0,0);
+    edB.scale.setScalar(0.80);
+    g.add(edB);
+  }
+
+  // ── SKYLINE: solo 2-3 box colorati (niente finestre) ──────────
+  const xSky = 38+rand()*8;
+  const nT = 2+ri(2);
+  for(let i=0;i<nT;i++){
+    const ls=(seed+i*179)%1000;
+    const W=4+(ls%4), H=10+(ls%9);
+    addBox(g, W,H,3, S*(xSky+i*(W+1+rand()*2)), H/2, -CHUNK_L/4+i*(CHUNK_L/3.5), m(P_FACC[ls%P_FACC.length]));
+  }
+
+  // ── ALBERI DI SFONDO: solo 2, semplificate ───────────────────
+  for(let i=0;i<2;i++){
+    const a=albero((seed+i*53+300)%1000);
+    a.position.set(S*(xPark+2+rand()*10),0,-CHUNK_L/3+i*(CHUNK_L/2.2));
+    a.scale.setScalar(0.45+rand()*0.3);
+    g.add(a);
+  }
+}
+
+
+// ================================================================
+//  CHUNK COMPLETO
+// ================================================================
+// ================================================================
+//  SEMAFORO
+// ================================================================
+function creaSemaforo(stato){ // stato: 0=rosso 1=giallo 2=verde
+  const g = new THREE.Group();
+  addCyl(g, 0.06,0.08,5.5,7, 0,2.75,0, MAT.palo);
+  addBox(g, 0.28,0.72,0.22, 0,5.2,0, m(0x222222));
+  addBox(g, 0.32,0.76,0.18, 0,5.2,0, m(0x111111));
+  const luci = [
+    { y:5.52, onCol:0xff2200, offCol:0x550800 },
+    { y:5.20, onCol:0xffcc00, offCol:0x554400 },
+    { y:4.88, onCol:0x00cc44, offCol:0x004418 },
+  ];
+  luci.forEach((l,i)=>{
+    const on = (i===stato);
+    addBox(g, 0.14,0.14,0.10, 0,l.y,0.08, m(on?l.onCol:l.offCol));
+    // Sprite glow solo sulla luce accesa
+    if(on){
+      const glowSem = creaGlow(l.onCol, 0.55, 0.90);
+      glowSem.position.set(0, l.y, 0.12);
+      g.add(glowSem);
+      const haloSem = creaGlow(l.onCol, 1.2, 0.30);
+      haloSem.position.set(0, l.y, 0.10);
+      g.add(haloSem);
+    }
+  });
+  addBox(g, 1.4,0.08,0.08, -0.7,5.6,0, MAT.palo);
+  const corpoBracc = new THREE.Group();
+  addBox(corpoBracc, 0.28,0.72,0.22, 0,0,0, m(0x222222));
+  luci.forEach((l,i)=>{
+    const on = (i===stato);
+    addBox(corpoBracc, 0.14,0.14,0.10, 0,(i===0?0.16:i===1?-0.16*0:-0.16),0.08, m(on?l.onCol:l.offCol));
+    if(on){
+      const gs = creaGlow(l.onCol, 0.50, 0.85);
+      gs.position.set(0, (i===0?0.16:i===1?0:-0.16), 0.12);
+      corpoBracc.add(gs);
+    }
+  });
+  corpoBracc.position.set(-1.4,5.2,0);
+  g.add(corpoBracc);
+  return g;
+}
+
+// ================================================================
+//  CARTELLO STRADALE
+// ================================================================
+function creaCartello(tipo){ // 'stop','direzione','limite'
+  const g = new THREE.Group();
+  addCyl(g, 0.03,0.03,2.2,5, 0,1.1,0, m(0x888888));
+  if(tipo==='stop'){
+    addBox(g, 0.45,0.45,0.04, 0,2.35,0, m(0xcc1111));
+    addBox(g, 0.30,0.30,0.03, 0,2.35,0.02, m(0xffffff));
+  } else if(tipo==='limite'){
+    addCyl(g, 0.22,0.22,0.04,10, 0,2.35,0, m(0xffffff));
+    addCyl(g, 0.20,0.20,0.03,10, 0,2.35,0.01, m(0xcc1111));
+    addCyl(g, 0.13,0.13,0.04,10, 0,2.35,0.02, m(0xffffff));
+  } else {
+    addBox(g, 0.50,0.28,0.04, 0,2.35,0, m(0x1144aa));
+    addBox(g, 0.36,0.14,0.03, 0,2.35,0.02, m(0xffffff));
+  }
+  return g;
+}
+
+// ================================================================
+//  CHUNK INCROCIO — strada principale + traversale + semafori
+// ================================================================
+function creaChunkIncrocio(chunkSeed){
+  const g = new THREE.Group();
+
+  // ── Dimensioni incrocio ──────────────────────────────────────
+  // Strada secondaria si estende in X (sinistra/destra)
+  // ROAD_SEC_W = larghezza in Z della strada trasversale
+  // ROAD_SEC_L = quanto si estende a sx e dx dal bordo strada principale
+  const ROAD_SEC_W = 9;
+  const ROAD_SEC_L = 30;
+  const xStartSec  = ROAD_W/2 + CORD_W + MARC_W; // dove inizia la strada sec (dopo marciapiede)
+
+  // ── 1. ASFALTO PRINCIPALE (tutto il chunk) ───────────────────
+  g.add(new THREE.Mesh(GEO.asfalto, MAT.asfalto));
+
+  // ── 2. ASFALTO INCROCIO: grande piazza centrale che copre
+  //       tutta la larghezza (strada principale + entrambi i marciapiedi)
+  //       per la profondità Z della strada secondaria
+  const piazza = new THREE.Mesh(
+    new THREE.BoxGeometry(ROAD_W + 2*(CORD_W + MARC_W) + 0.2, 0.16, ROAD_SEC_W),
+    MAT.asfalto
+  );
+  piazza.position.y = 0.005; // leggermente sopra per evitare z-fighting
+  g.add(piazza);
+
+  // ── 3. STRADE SECONDARIE sx e dx ─────────────────────────────
+  [-1, 1].forEach(l => {
+    // Asfalto laterale
+    const road = new THREE.Mesh(
+      new THREE.BoxGeometry(ROAD_SEC_L, 0.15, ROAD_SEC_W),
+      MAT.asfalto
+    );
+    road.position.set(l * (xStartSec + ROAD_SEC_L/2), 0, 0);
+    g.add(road);
+
+    // Linea centrale tratteggiata sulla strada secondaria
+    for(let dx = 2.5; dx < ROAD_SEC_L - 1; dx += 4){
+      const d = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.16, 0.14), MAT.linea);
+      d.position.set(l * (xStartSec + dx), 0.09, 0);
+      g.add(d);
+    }
+
+    // Strisce gialle bordo strada sec
+    [-1, 1].forEach(lz => {
+      const stripe = new THREE.Mesh(
+        new THREE.BoxGeometry(ROAD_SEC_L, 0.17, 0.18), m(0xf5c518)
+      );
+      stripe.position.set(l*(xStartSec + ROAD_SEC_L/2), 0, lz*(ROAD_SEC_W/2 - 0.1));
+      g.add(stripe);
+    });
+
+    // Cordoli ai bordi della strada secondaria (in Z)
+    [-1, 1].forEach(lz => {
+      const cord = new THREE.Mesh(
+        new THREE.BoxGeometry(ROAD_SEC_L, 0.26, CORD_W), MAT.cordolo
+      );
+      cord.position.set(l*(xStartSec + ROAD_SEC_L/2), 0, lz*(ROAD_SEC_W/2 + CORD_W/2));
+      g.add(cord);
+    });
+
+    // Marciapiedi lungo la strada secondaria
+    [-1, 1].forEach(lz => {
+      const mp = new THREE.Mesh(
+        new THREE.BoxGeometry(ROAD_SEC_L, 0.13, MARC_W), MAT.marc
+      );
+      mp.position.set(l*(xStartSec + ROAD_SEC_L/2), -0.01, lz*(ROAD_SEC_W/2 + CORD_W + MARC_W/2));
+      g.add(mp);
+    });
+
+    // Freccia senso unico dipinta sull'asfalto
+    const frecc = new THREE.Mesh(new THREE.BoxGeometry(2.0, 0.17, 0.45), MAT.linea);
+    frecc.position.set(l*(xStartSec + ROAD_SEC_L*0.45), 0.01, 0);
+    g.add(frecc);
+    // Punta freccia
+    const pGeo = new THREE.BufferGeometry();
+    const pv = new Float32Array([0,0,-0.65*l, 0.5,0,0.35*l, -0.5,0,0.35*l]);
+    pGeo.setAttribute('position', new THREE.BufferAttribute(pv,3));
+    pGeo.computeVertexNormals();
+    const puntageo = new THREE.Mesh(pGeo, new THREE.MeshLambertMaterial({color:0xffffff,side:THREE.DoubleSide}));
+    puntageo.position.set(l*(xStartSec + ROAD_SEC_L*0.45 + l*1.2), 0.02, 0);
+    g.add(puntageo);
+  });
+
+  // ── 4. CORDOLI STRADA PRINCIPALE (solo fuori dalla piazza in Z) ──
+  [-1, 1].forEach(l => {
+    const zOff = CHUNK_L/2 - (CHUNK_L/2 - ROAD_SEC_W/2)/2;
+    const segL  = CHUNK_L/2 - ROAD_SEC_W/2 - 0.1;
+    [-1, 1].forEach(lz => {
+      const cord = new THREE.Mesh(new THREE.BoxGeometry(CORD_W, 0.26, segL), MAT.cordolo);
+      cord.position.set(l*xCord, 0, lz*(ROAD_SEC_W/2 + segL/2));
+      g.add(cord);
+      const mp = new THREE.Mesh(new THREE.BoxGeometry(MARC_W, 0.13, segL), MAT.marc);
+      mp.position.set(l*xMarc, -0.01, lz*(ROAD_SEC_W/2 + segL/2));
+      g.add(mp);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.17,segL), m(0xf5c518));
+      stripe.position.set(l*(ROAD_W/2-0.1), 0, lz*(ROAD_SEC_W/2 + segL/2));
+      g.add(stripe);
+    });
+  });
+
+  // ── 5. ZEBRE PEDONALI (ai 4 lati dell'incrocio) ───────────────
+  // Z: bordo della strada secondaria (±ROAD_SEC_W/2) + piccolo offset
+  [-1, 1].forEach(lz => {
+    for(let sx = -ROAD_W/2 + 0.5; sx < ROAD_W/2; sx += 1.1){
+      const striscia = new THREE.Mesh(
+        new THREE.BoxGeometry(0.52, 0.17, 1.6), MAT.linea
+      );
+      striscia.position.set(sx, 0.01, lz*(ROAD_SEC_W/2 + 0.5));
+      g.add(striscia);
+    }
+    // Zebre anche ai lati X dell'incrocio (su strada secondaria)
+    [-1, 1].forEach(l => {
+      for(let sz = -ROAD_SEC_W/2 + 0.4; sz < ROAD_SEC_W/2; sz += 1.0){
+        const striscia = new THREE.Mesh(
+          new THREE.BoxGeometry(1.5, 0.17, 0.45), MAT.linea
+        );
+        striscia.position.set(l*(xStartSec - 0.5), 0.01, sz);
+        g.add(striscia);
+      }
+    });
+  });
+
+  // ── 6. LINEE STOP ─────────────────────────────────────────────
+  [-1, 1].forEach(lz => {
+    const stop = new THREE.Mesh(new THREE.BoxGeometry(ROAD_W, 0.17, 0.30), MAT.linea);
+    stop.position.set(0, 0.01, lz*(ROAD_SEC_W/2 + 2.2));
+    g.add(stop);
+  });
+
+  // Linee tratteggiate sulle corsie principali (solo fuori dalla piazza)
+  const laneSepX = ROAD_W / 4;
+  for(let dz = -CHUNK_L/2+2; dz < CHUNK_L/2; dz += 3.5){
+    if(Math.abs(dz) > ROAD_SEC_W/2 + 0.5){
+      const dLeft = new THREE.Mesh(GEO.dash, MAT.linea);
+      dLeft.position.set(-laneSepX, 0.09, dz);
+      g.add(dLeft);
+      const dRight = new THREE.Mesh(GEO.dash, MAT.linea);
+      dRight.position.set(laneSepX, 0.09, dz);
+      g.add(dRight);
+    }
+  }
+
+  // ── 7. SEMAFORI — 4 poli agli angoli dell'incrocio ────────────
+  // Angoli: x = ±(xEdge+0.3), z = ±(ROAD_SEC_W/2 + 0.8)
+  const semZ  = ROAD_SEC_W/2 + 1.0;
+  const semX  = xEdge + 0.4;
+  const statoSem = chunkSeed % 3;
+  [
+    // [x, z, rotY] — il semaforo guarda verso il centro
+    [-semX,  semZ, -Math.PI/2],  // angolo sx-front: guarda a dx (verso +X)
+    [ semX,  semZ,  Math.PI/2],  // angolo dx-front: guarda a sx (verso -X)
+    [-semX, -semZ, -Math.PI/2],  // angolo sx-back
+    [ semX, -semZ,  Math.PI/2],  // angolo dx-back
+  ].forEach((pos, i) => {
+    const sem = creaSemaforo((statoSem + i) % 3);
+    sem.position.set(pos[0], 0, pos[1]);
+    sem.rotation.y = pos[2];
+    g.add(sem);
+  });
+
+  // ── 8. LAMPIONI AGLI ANGOLI ────────────────────────────────────
+  [
+    [-xLamp,  semZ + 0.5],
+    [ xLamp,  semZ + 0.5],
+    [-xLamp, -semZ - 0.5],
+    [ xLamp, -semZ - 0.5],
+  ].forEach(pos => {
+    const lp = creaLampione(pos[0] > 0 ? 1 : -1);
+    lp.position.set(pos[0], 0, pos[1]);
+    g.add(lp);
+  });
+
+  // ── 9. CARTELLI STRADALI ──────────────────────────────────────
+  [
+    [-xEdge - 2.0,  semZ + 0.8, 'stop'],
+    [ xEdge + 2.0, -semZ - 0.8, 'limite'],
+  ].forEach(pos => {
+    const c = creaCartello(pos[2]);
+    c.position.set(pos[0], 0, pos[1]);
+    g.add(c);
+  });
+
+  return g;
+}
+
+
+// ================================================================
+//  CHUNK STRADA UNILATERALE
+//  Una stradina che sbuca da un lato (sx o dx) con:
+//  - segnaletica di svolta, freccia dipinta, cartello, cordoli
+//  lato: -1 = sbuca a sinistra, +1 = sbuca a destra
+// ================================================================
+function creaChunkStradaLaterale(lato, seed){
+  const g = new THREE.Group();
+
+  const STRAD_W = 5.5;   // larghezza stradina
+  const STRAD_L = 22;    // quanto si estende lateralmente
+  const xAvvio  = ROAD_W/2 + CORD_W + MARC_W; // bordo esterno marciapiede
+
+  // ── Asfalto principale (tutto il chunk) ──────────────────────
+  g.add(new THREE.Mesh(GEO.asfalto, MAT.asfalto));
+
+  // ── Apertura nel marciapiede: solo nei tratti fuori dalla stradina ─
+  // Lunghezza tratto marciapiede PRIMA e DOPO l'apertura
+  const aperturaZ  = STRAD_W + 0.2;
+  const segMarc    = (CHUNK_L - aperturaZ) / 2;
+
+  [-1, 1].forEach(lz => {
+    // Cordolo troncato fuori dall'apertura
+    const cord = new THREE.Mesh(new THREE.BoxGeometry(CORD_W, 0.26, segMarc), MAT.cordolo);
+    cord.position.set(lato * xCord, 0, lz * (aperturaZ/2 + segMarc/2));
+    g.add(cord);
+
+    // Marciapiede troncato
+    const mp = new THREE.Mesh(new THREE.BoxGeometry(MARC_W, 0.13, segMarc), MAT.marc);
+    mp.position.set(lato * xMarc, -0.01, lz * (aperturaZ/2 + segMarc/2));
+    g.add(mp);
+
+    // Strisce gialle troncate
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.17, segMarc), m(0xf5c518));
+    stripe.position.set(lato * (ROAD_W/2 - 0.1), 0, lz * (aperturaZ/2 + segMarc/2));
+    g.add(stripe);
+  });
+
+  // Sul lato opposto: cordolo e marciapiede completi
+  const latoOpp = -lato;
+  const cOpp = new THREE.Mesh(GEO.cordolo, MAT.cordolo);
+  cOpp.position.set(latoOpp * xCord, 0, 0);
+  g.add(cOpp);
+  const mpOpp = new THREE.Mesh(GEO.marc, MAT.marc);
+  mpOpp.position.set(latoOpp * xMarc, -0.01, 0);
+  g.add(mpOpp);
+  const stOpp = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.17, CHUNK_L), m(0xf5c518));
+  stOpp.position.set(latoOpp * (ROAD_W/2 - 0.1), 0, 0);
+  g.add(stOpp);
+
+  // ── Stradina laterale ────────────────────────────────────────
+  const road = new THREE.Mesh(
+    new THREE.BoxGeometry(STRAD_L, 0.15, STRAD_W),
+    MAT.asfalto
+  );
+  road.position.set(lato * (xAvvio + STRAD_L/2), 0, 0);
+  g.add(road);
+
+  // Cordoli della stradina (bordi Z)
+  [-1, 1].forEach(lz => {
+    const c = new THREE.Mesh(new THREE.BoxGeometry(STRAD_L, 0.24, CORD_W), MAT.cordolo);
+    c.position.set(lato * (xAvvio + STRAD_L/2), 0, lz * (STRAD_W/2 + CORD_W/2));
+    g.add(c);
+    const mp2 = new THREE.Mesh(new THREE.BoxGeometry(STRAD_L, 0.11, MARC_W), MAT.marc);
+    mp2.position.set(lato * (xAvvio + STRAD_L/2), -0.01, lz * (STRAD_W/2 + CORD_W + MARC_W/2));
+    g.add(mp2);
+  });
+
+  // ── Freccia di svolta sull'asfalto principale ─────────────────
+  // Freccia curva semplificata: corpo + punta verso il lato
+  const frecCorpo = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.17, 1.8), MAT.linea);
+  frecCorpo.position.set(lato * (ROAD_W/4), 0.01, -1.2);
+  g.add(frecCorpo);
+  const frecBracc = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.17, 0.45), MAT.linea);
+  frecBracc.position.set(lato * (ROAD_W/4 + 0.5), 0.01, -0.2);
+  g.add(frecBracc);
+  // Punta triangolo
+  const pGeo = new THREE.BufferGeometry();
+  const sign = lato;
+  const pv = new Float32Array([
+     0,    0,  0,
+     sign*0.7, 0,  0.5,
+     sign*0.7, 0, -0.5,
+  ]);
+  pGeo.setAttribute('position', new THREE.BufferAttribute(pv, 3));
+  pGeo.computeVertexNormals();
+  const punta = new THREE.Mesh(pGeo, new THREE.MeshLambertMaterial({color:0xffffff, side:THREE.DoubleSide}));
+  punta.position.set(lato * (ROAD_W/4 + 1.55), 0.02, -0.2);
+  g.add(punta);
+
+  // ── Zebre sull'ingresso della stradina ────────────────────────
+  for(let sz = -STRAD_W/2 + 0.4; sz < STRAD_W/2; sz += 1.0){
+    const z = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.17, 0.44), MAT.linea);
+    z.position.set(lato * (xAvvio - 0.5), 0.01, sz);
+    g.add(z);
+  }
+
+  // ── Cartello SVOLTA + senso unico ─────────────────────────────
+  // Palo
+  const cart = new THREE.Group();
+  addCyl(cart, 0.03, 0.03, 2.2, 5, 0, 1.1, 0, m(0x888888));
+  // Pannello freccia senso unico (blu)
+  addBox(cart, 1.4, 0.32, 0.06, 0, 2.25, 0, m(0x1144cc));
+  addBox(cart, 0.75, 0.10, 0.04, lato * 0.28, 2.25, 0.03, m(0xffffff));
+  // Punta cartello
+  const cpGeo = new THREE.BufferGeometry();
+  const cpv = new Float32Array([
+    lato*0.72, 0, 0,
+    lato*1.05, 0.16, 0,
+    lato*1.05,-0.16, 0,
+  ]);
+  cpGeo.setAttribute('position', new THREE.BufferAttribute(cpv, 3));
+  cpGeo.computeVertexNormals();
+  const cp = new THREE.Mesh(cpGeo, new THREE.MeshLambertMaterial({color:0x1144cc, side:THREE.DoubleSide}));
+  cp.position.set(0, 2.25, 0.04);
+  cart.add(cp);
+
+  // Posiziona cartello sul bordo del marciapiede lato stradina
+  cart.position.set(
+    lato * (xAvvio + 0.4),
+    0,
+    -(aperturaZ/2 + 0.6)
+  );
+  g.add(cart);
+
+  // ── Lampioni ai bordi apertura ────────────────────────────────
+  const lp1 = creaLampione(lato);
+  lp1.position.set(lato * xLamp, 0, -(aperturaZ/2 + segMarc/3));
+  g.add(lp1);
+
+  // ── Linee tratteggiate corsie principali (tutto il chunk) ─────
+  const laneSepX = ROAD_W / 4;
+  for(let dz = -CHUNK_L/2 + 2; dz < CHUNK_L/2; dz += 3.5){
+    const dLeft = new THREE.Mesh(GEO.dash, MAT.linea);
+    dLeft.position.set(-laneSepX, 0.09, dz);
+    g.add(dLeft);
+    const dRight = new THREE.Mesh(GEO.dash, MAT.linea);
+    dRight.position.set(laneSepX, 0.09, dz);
+    g.add(dRight);
+  }
+
+  // ── Edifici solo sul lato opposto alla stradina ───────────────
+  costruisciLato(g, latoOpp, seed);
+  // Sfondo su entrambi i lati
+  costruisciSfondo(g, -1, seed+1000);
+  costruisciSfondo(g,  1, seed+1500);
+
+  return g;
+}
+
+function creaChunk(hasLampL, hasLampR, chunkSeed){
+  const g = new THREE.Group();
+
+  // Asfalto
+  g.add(new THREE.Mesh(GEO.asfalto, MAT.asfalto));
+
+  // Strisce laterali gialle (bordo strada)
+  [-1,1].forEach(l=>{
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.18,0.17,CHUNK_L), m(0xf5c518));
+    stripe.position.set(l*(ROAD_W/2-0.1), 0, 0);
+    g.add(stripe);
+  });
+
+  // Cordoli
+  [-1,1].forEach(l=>{
+    const c = new THREE.Mesh(GEO.cordolo, MAT.cordolo);
+    c.position.set(l*xCord, 0, 0);
+    g.add(c);
+  });
+
+  // Doppia linea continua centrale (divisione sensi di marcia)
+  const centerLineOffset = 0.18;
+  const centerLineWidth  = 0.10;
+  const centerLeft  = new THREE.Mesh(new THREE.BoxGeometry(centerLineWidth, 0.17, CHUNK_L), MAT.linea);
+  centerLeft.position.set(-centerLineOffset, 0.09, 0);
+  g.add(centerLeft);
+  const centerRight = new THREE.Mesh(new THREE.BoxGeometry(centerLineWidth, 0.17, CHUNK_L), MAT.linea);
+  centerRight.position.set(centerLineOffset, 0.09, 0);
+  g.add(centerRight);
+
+  // Linee tratteggiate per separare le corsie dello stesso senso
+  const laneSepX = ROAD_W / 4; // confine tra le corsie di ciascun senso
+  for(let dz=-CHUNK_L/2+2.0; dz<CHUNK_L/2; dz+=3.5){
+    const dLeft = new THREE.Mesh(GEO.dash, MAT.linea);
+    dLeft.position.set(-laneSepX, 0.09, dz);
+    g.add(dLeft);
+    const dRight = new THREE.Mesh(GEO.dash, MAT.linea);
+    dRight.position.set(laneSepX, 0.09, dz);
+    g.add(dRight);
+  }
+
+  // Marciapiedi
+  [-1,1].forEach(l=>{
+    const mp = new THREE.Mesh(GEO.marc, MAT.marc);
+    mp.position.set(l*xMarc, -0.01, 0);
+    g.add(mp);
+    // bordo esterno marciapiede (alzatina)
+    const bord = new THREE.Mesh(new THREE.BoxGeometry(0.10,0.16,CHUNK_L), m(0x999080));
+    bord.position.set(l*(xEdge+0.05), -0.04, 0);
+    g.add(bord);
+  });
+
+  // Lampioni
+  if(hasLampL){ const lp=creaLampione(-1); lp.position.set(-xLamp,0,0); g.add(lp); }
+  if(hasLampR){ const lp=creaLampione(1);  lp.position.set( xLamp,0,0); g.add(lp); }
+
+  // Edifici primo piano
+  costruisciLato(g, -1, chunkSeed);
+  costruisciLato(g,  1, chunkSeed+500);
+
+  // Sfondo: edifici, parchi, torri a distanza
+  costruisciSfondo(g, -1, chunkSeed+1000);
+  costruisciSfondo(g,  1, chunkSeed+1500);
+
+  return g;
+}
+
+// ── SISTEMA CHUNK ────────────────────────────────────────────────
+const chunks = [];
+let frontZ=-CHUNK_L/2, frontX=0, chunkCnt=0;
+let lampDist=0, nextLampDist=28+Math.random()*14;
+let chunkDalUltimoIncrocio = 0;
+let prossimoIncrocio = 14;     // ~250m
+let chunkDalUltimaLaterale = 4;
+let prossimaLaterale = 9;
+let lateraleLato = 1;
+// 500m = ~28 chunk | 1000m = ~56 chunk
+let metriPercorsi = 0;         // metri totali percorsi (aggiornato per chunk)
+let prossimoStadio = 500;      // primo stadio a 500m
+let prossimaStazione = 1000;   // prima stazione a 1000m
+
+// ── TRAFFICO NPC ──────────────────────────────────────────────────
+// Oggetti: { mesh, lane, speed }
+const npcCars = [];
+let npcSpawnTimer = 0;
+let npcSpawnInterval = 2.5;
+
+function creaNpcCar(){
+  const g = creaMacchina().clone();
+  // Colore diverso veloce: applica una tinta casuale alle parti rosse
+  g.traverse(o=>{
+    if(o.isMesh && o.material && o.material.color){
+      // Piccola variazione di tinta per distinguere dal player
+      const hsl = {};
+      o.material.color.getHSL(hsl);
+      hsl.h = (hsl.h + Math.random()*0.3) % 1;
+      o.material.color.setHSL(hsl.h, hsl.s, hsl.l);
+    }
+  });
+  return g;
+}
+
+function spawnNpcCar(){
+  const lane = 1 + Math.floor(Math.random()*4); // 1..4
+  const laneWidth = ROAD_W / 4;
+  const laneCenterX = (lane - 2.5) * laneWidth;
+  const npc = creaNpcCar();
+  npc.position.set(laneCenterX, 0, 0);
+  // Spawn avanti o dietro di qualche decina di metri
+  if(lane > 2){
+    // corsie sinistre: vengono verso il giocatore
+    npc.position.z = -60 - Math.random()*40;
+  } else {
+    // corsie destre: vanno nella stessa direzione (più lenti)
+    npc.position.z = 40 + Math.random()*40;
+  }
+  scene.add(npc);
+
+  // Velocità relativa (rispetto alla scena) in m/s
+  const base = 12;
+  let speed;
+  if(lane > 2){
+    speed = -(base + Math.random()*6);   // verso il giocatore
+  } else {
+    speed =  (base*0.4 + Math.random()*4); // leggermente più lenti / vicini
+  }
+
+  npcCars.push({ mesh: npc, lane, speed });
+}
+
+function gameOver(){
+  // Converti distanza in monete
+  const gainedCoins = (distanzaAttuale || 0) / 10;
+  if(gainedCoins > 0){
+    playerState.coins += gainedCoins;
+  }
+  // Aggiorna record
+  if(distanzaAttuale > (playerState.bestDistance || 0)){
+    playerState.bestDistance = distanzaAttuale;
+  }
+  saveGame();
+  refreshHUD();
+
+  // Rimuovi NPC dalla scena e svuota array
+  npcCars.forEach(n=>{ scene.remove(n.mesh); });
+  npcCars.length = 0;
+
+  // Reset corsa senza ricaricare pagina
+  resetCorsa();
+}
+
+// aggiungiChunk definita sopra nel sistema pre-build
+// ── PRE-BUILD QUEUE: evita freeze nel loop render ────────────────
+// I chunk vengono costruiti in anticipo via setTimeout(0)
+// così il lavoro pesante non avviene mai dentro animate()
+const chunkPrebuilt = [];  // coda di chunk già costruiti, pronti da posizionare
+
+function _buildAndQueue(){
+  // Costruisce UN chunk con i contatori attuali e lo mette in coda
+  chunkDalUltimoIncrocio++;
+  chunkDalUltimaLaterale++;
+  lampDist += CHUNK_L;
+  metriPercorsi += CHUNK_L;
+
+  let ck;
+
+  if(metriPercorsi >= prossimaStazione){
+    prossimaStazione += 1000;
+    const seed = chunkCnt * 137;
+    ck = creaChunk(false, false, seed);
+    [-1,1].forEach(S=>{
+      const staz = creaStazioneSpaziale(seed+S*200);
+      staz.rotation.y = S>0 ? -Math.PI/2 : Math.PI/2;
+      staz.position.set(S*55, 0, 0);
+      staz.scale.setScalar(0.72);
+      ck.add(staz);
+    });
+  } else if(metriPercorsi >= prossimoStadio){
+    prossimoStadio += 500;
+    const seed = chunkCnt * 137;
+    ck = creaChunk(false, false, seed);
+    const statoLato = chunkCnt%2===0 ? 1 : -1;
+    const st = creaStadio(seed);
+    st.rotation.y = statoLato>0 ? -Math.PI/2 : Math.PI/2;
+    st.position.set(statoLato*48, 0, 0);
+    st.scale.setScalar(0.65);
+    ck.add(st);
+  } else if(chunkDalUltimoIncrocio >= prossimoIncrocio){
+    chunkDalUltimoIncrocio = 0;
+    chunkDalUltimaLaterale = 0;
+    ck = creaChunkIncrocio(chunkCnt*137);
+  } else if(chunkDalUltimaLaterale >= prossimaLaterale){
+    chunkDalUltimaLaterale = 0;
+    prossimaLaterale = 9 + Math.floor(Math.random()*3) - 1;
+    ck = creaChunkStradaLaterale(lateraleLato, chunkCnt*137);
+    lateraleLato *= -1;
+  } else {
+    let hasL=false, hasR=false;
+    if(lampDist >= nextLampDist){
+      lampDist=0; nextLampDist=28+Math.random()*14;
+      hasL=true; hasR=true;
+    }
+    ck = creaChunk(hasL, hasR, chunkCnt*137+Math.round(Math.abs(frontZ)));
+  }
+
+  chunkCnt++;
+  // Merge geometrie: riduce draw calls da ~300 a ~20 per chunk
+  mergeChunkGeometries(ck);
+  // Chunk costruito ma non ancora in scena — posizionato fuori campo
+  ck.position.set(0, 0, -99999);
+  scene.add(ck);
+  chunkPrebuilt.push(ck);
+}
+
+function schedulePrebuilt(){
+  // Pianifica la costruzione del prossimo chunk fuori dal frame render
+  setTimeout(_buildAndQueue, 0);
+}
+
+// Inizializza: costruisce i chunk iniziali in modo sincrono
+// (solo all'avvio, non durante il gameplay)
+for(let i=0;i<N_CHUNKS+1;i++) _buildAndQueue();
+
+// Piazza i chunk iniziali nelle posizioni corrette
+{
+  let iz = -CHUNK_L/2;
+  for(let i=0;i<N_CHUNKS;i++){
+    const ck = chunkPrebuilt.shift();
+    ck.position.set(0, 0, iz);
+    chunks.push(ck);
+    iz -= CHUNK_L;
+  }
+  // frontZ = posizione del prossimo chunk da piazzare
+  frontZ = iz;
+}
+
+function aggiungiChunk(){
+  if(chunkPrebuilt.length > 0){
+    // Chunk pre-costruito disponibile: piazzalo immediatamente (lavoro zero!)
+    const ck = chunkPrebuilt.shift();
+    ck.position.set(0, 0, frontZ);
+    frontZ -= CHUNK_L;
+    chunks.push(ck);
+  } else {
+    // Fallback sincrono (non dovrebbe mai succedere)
+    _buildAndQueue();
+    const ck = chunkPrebuilt.shift();
+    ck.position.set(0, 0, frontZ);
+    frontZ -= CHUNK_L;
+    chunks.push(ck);
+  }
+  // Subito dopo, schedula la costruzione del prossimo sostituto
+  schedulePrebuilt();
+}
+
+// ── PLAYER ───────────────────────────────────────────────────────
+// ================================================================
+//  MACCHINA — Ford Mustang GT low-poly (da texture pack)
+//  Tutte le misure sono proporzionate al cubo originale 0.8×0.8×1.3
+// ================================================================
+function creaMacchina(){
+  const G = new THREE.Group();
+
+  // Colori
+  const mRosso   = new THREE.MeshLambertMaterial({ color: 0xcc1a1a });
+  const mRossoS  = new THREE.MeshLambertMaterial({ color: 0xaa1212 }); // fiancate+cofano scuro
+  const mNero    = new THREE.MeshLambertMaterial({ color: 0x111111 });
+  const mNeroMat = new THREE.MeshLambertMaterial({ color: 0x1a1a1a }); // pneumatici
+  const mVetro   = new THREE.MeshLambertMaterial({ color: 0x4a7a9b, transparent:true, opacity:0.72 });
+  const mCromo   = new THREE.MeshLambertMaterial({ color: 0xcccccc });
+  const mGrigio  = new THREE.MeshLambertMaterial({ color: 0x555555 });
+  const mFaro    = new THREE.MeshLambertMaterial({ color: 0xfff5cc, transparent:true, opacity:0.9 });
+  const mFaroPo  = new THREE.MeshLambertMaterial({ color: 0xff3300, transparent:true, opacity:0.85 });
+  const mRuota   = new THREE.MeshLambertMaterial({ color: 0x888888 }); // cerchi
+  const mStrisce = new THREE.MeshLambertMaterial({ color: 0x111111 }); // strisce nere cofano
+  const mBianco  = new THREE.MeshLambertMaterial({ color: 0xffffff });
+
+  // ── SCOCCA BASE (corpo principale basso) ─────────────────────
+  // Lunghezza auto: ~2.0, Larghezza: 0.9, Altezza corpo basso: 0.28
+  const scocca = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.28, 2.0), mRosso);
+  scocca.position.set(0, 0.28, 0);
+  G.add(scocca);
+
+  // ── FIANCHI ALLARGATI (wide-body) ────────────────────────────
+  [-1,1].forEach(l => {
+    const fianco = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.22, 1.82), mRossoS);
+    fianco.position.set(l*0.48, 0.27, -0.02);
+    G.add(fianco);
+  });
+
+  // ── COFANO (inclinato, schiacciato verso il muso) ─────────────
+  const cofano = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.10, 0.62), mRosso);
+  cofano.rotation.x = 0.10;
+  cofano.position.set(0, 0.43, 0.72);
+  G.add(cofano);
+
+  // Striscia nera centrale cofano
+  [-1,1].forEach(l => {
+    const str = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.12, 0.60), mStrisce);
+    str.rotation.x = 0.10;
+    str.position.set(l*0.22, 0.44, 0.72);
+    G.add(str);
+  });
+
+  // ── BAULE POSTERIORE ──────────────────────────────────────────
+  const baule = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.10, 0.38), mRosso);
+  baule.rotation.x = -0.08;
+  baule.position.set(0, 0.43, -0.72);
+  G.add(baule);
+
+  // ── TETTO (cabina alta) ───────────────────────────────────────
+  const tetto = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.16, 0.72), mRosso);
+  tetto.position.set(0, 0.72, -0.06);
+  G.add(tetto);
+
+  // Raccordi tetto-fiancate (arrotondamento visivo)
+  [-1,1].forEach(l => {
+    const racc = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.12, 0.72), mRossoS);
+    racc.position.set(l*0.43, 0.68, -0.06);
+    G.add(racc);
+  });
+
+  // ── PARABREZZA ANTERIORE ──────────────────────────────────────
+  const parabr = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.36, 0.07), mVetro);
+  parabr.rotation.x = -0.72;
+  parabr.position.set(0, 0.65, 0.30);
+  G.add(parabr);
+  // Cornice parabrezza
+  const corrPbr = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.38, 0.05), mNero);
+  corrPbr.rotation.x = -0.72;
+  corrPbr.position.set(0, 0.65, 0.29);
+  G.add(corrPbr);
+
+  // ── LUNOTTO POSTERIORE ────────────────────────────────────────
+  const lunotto = new THREE.Mesh(new THREE.BoxGeometry(0.70, 0.28, 0.06), mVetro);
+  lunotto.rotation.x = 0.62;
+  lunotto.position.set(0, 0.62, -0.40);
+  G.add(lunotto);
+  const corrLun = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.30, 0.05), mNero);
+  corrLun.rotation.x = 0.62;
+  corrLun.position.set(0, 0.62, -0.41);
+  G.add(corrLun);
+
+  // ── FINESTRINI LATERALI ───────────────────────────────────────
+  [-1,1].forEach(l => {
+    // finestrino anteriore (x ±0.52 = fuori dalla fiancata ±0.51)
+    const fAnt = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.24, 0.28), mVetro);
+    fAnt.position.set(l*0.525, 0.68, 0.10);
+    G.add(fAnt);
+    const cAnt = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.26, 0.30), mNero);
+    cAnt.position.set(l*0.518, 0.68, 0.10);
+    G.add(cAnt);
+    // finestrino posteriore
+    const fPos = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.20, 0.24), mVetro);
+    fPos.position.set(l*0.525, 0.66, -0.22);
+    G.add(fPos);
+    const cPos = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.22, 0.26), mNero);
+    cPos.position.set(l*0.518, 0.66, -0.22);
+    G.add(cPos);
+  });
+
+  // ── MONTANTE B (pilastro tetto centrale) ──────────────────────
+  [-1,1].forEach(l => {
+    const mont = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.34, 0.08), mNero);
+    mont.position.set(l*0.46, 0.66, -0.06);
+    G.add(mont);
+  });
+
+  // ── PARAURTI ANTERIORE ────────────────────────────────────────
+  const parAnt = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.20, 0.10), mNero);
+  parAnt.position.set(0, 0.20, 1.02);
+  G.add(parAnt);
+  // Griglia centrale
+  const griglia = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.12, 0.06), mNero);
+  griglia.position.set(0, 0.22, 1.05);
+  G.add(griglia);
+  // Spoiler anteriore / lip
+  const lip = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.05, 0.18), mNero);
+  lip.position.set(0, 0.09, 1.00);
+  G.add(lip);
+
+  // ── FARI ANTERIORI (DRL bianchi + lente gialla) ───────────────
+  [-1,1].forEach(l => {
+    // Corpo faro
+    const faroCorp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.10, 0.08), mNero);
+    faroCorp.position.set(l*0.30, 0.34, 1.02);
+    G.add(faroCorp);
+    // Lente faro
+    const faroLente = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.07, 0.06), mFaro);
+    faroLente.position.set(l*0.30, 0.34, 1.05);
+    G.add(faroLente);
+    // Sprite glow faro anteriore (bianco-giallino, intenso)
+    const glowAnt = creaGlowFaro(0xfff5cc, 0.85);
+    glowAnt.position.set(l*0.30, 0.34, 1.10);
+    G.add(glowAnt);
+    const haloAnt = creaGlow(0xffeebb, 1.6, 0.18);
+    haloAnt.position.set(l*0.30, 0.34, 1.08);
+    G.add(haloAnt);
+    // DRL (striscia sottile bianca)
+    const drl = new THREE.Mesh(new THREE.BoxGeometry(0.20, 0.025, 0.05), mBianco);
+    drl.position.set(l*0.30, 0.29, 1.05);
+    G.add(drl);
+  });
+  // Logo cavallino (piccolo rettangolo cromo al centro)
+  const logo = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.04, 0.04), mCromo);
+  logo.position.set(0, 0.28, 1.04);
+  G.add(logo);
+
+  // ── PARAURTI POSTERIORE ───────────────────────────────────────
+  const parPos = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.18, 0.10), mNero);
+  parPos.position.set(0, 0.20, -1.02);
+  G.add(parPos);
+  // Diffusore
+  const diff = new THREE.Mesh(new THREE.BoxGeometry(0.80, 0.08, 0.14), mNero);
+  diff.position.set(0, 0.10, -1.02);
+  G.add(diff);
+  // Scarichi (2 uscite)
+  [-1,1].forEach(l => {
+    const scarico = new THREE.Mesh(new THREE.CylinderGeometry(0.04,0.04,0.06,6), mGrigio);
+    scarico.rotation.x = Math.PI/2;
+    scarico.position.set(l*0.24, 0.14, -1.06);
+    G.add(scarico);
+  });
+
+  // ── STOP POSTERIORI ───────────────────────────────────────────
+  [-1,1].forEach(l => {
+    const stopCorp = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.08, 0.07), mNero);
+    stopCorp.position.set(l*0.30, 0.33, -1.02);
+    G.add(stopCorp);
+    const stopLente = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.06, 0.05), mFaroPo);
+    stopLente.position.set(l*0.30, 0.33, -1.05);
+    G.add(stopLente);
+    // Sprite glow stop posteriore (rosso vivo)
+    const glowStop = creaGlowFaro(0xff2200, 0.72);
+    glowStop.position.set(l*0.30, 0.33, -1.10);
+    G.add(glowStop);
+    const haloStop = creaGlow(0xff4400, 1.4, 0.22);
+    haloStop.position.set(l*0.30, 0.33, -1.08);
+    G.add(haloStop);
+  });
+
+  // ── SPOILER POSTERIORE (ala GT) ───────────────────────────────
+  // Supporti
+  [-1,1].forEach(l => {
+    const supp = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.20, 0.08), mNero);
+    supp.position.set(l*0.30, 0.58, -0.88);
+    G.add(supp);
+  });
+  // Piano alare
+  const ala = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.06, 0.32), mNero);
+  ala.position.set(0, 0.69, -0.88);
+  G.add(ala);
+  // Bordo inferiore ala
+  const alaB = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.04, 0.06), mGrigio);
+  alaB.position.set(0, 0.66, -0.72);
+  G.add(alaB);
+
+  // ── SOTTOSCOCCA ───────────────────────────────────────────────
+  const sotto = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.04, 1.80), mNero);
+  sotto.position.set(0, 0.10, 0);
+  G.add(sotto);
+
+  // ── SPECCHIETTI ───────────────────────────────────────────────
+  [-1,1].forEach(l => {
+    const spec = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.06, 0.14), mNero);
+    spec.position.set(l*0.50, 0.64, 0.22);
+    G.add(spec);
+  });
+
+  // ── RUOTE (4 ruote complete) ─────────────────────────────────
+  const posRuote = [
+    { x:  0.50, y: 0.24, z:  0.65, lato:  1 }, // ant dx
+    { x: -0.50, y: 0.24, z:  0.65, lato: -1 }, // ant sx
+    { x:  0.50, y: 0.24, z: -0.65, lato:  1 }, // pos dx
+    { x: -0.50, y: 0.24, z: -0.65, lato: -1 }, // pos sx
+  ];
+  G.userData.ruote = []; // array per poterle ruotare nel loop
+
+  posRuote.forEach((pos) => {
+    // Contenitore esterno fisso (non ruota — tiene pinza ferma)
+    const rgFixed = new THREE.Group();
+    rgFixed.position.set(pos.x, pos.y, pos.z);
+    G.add(rgFixed);
+
+    // Pinza freno FUORI dal gruppo rotante (rimane ferma)
+    const pinza = new THREE.Mesh(new THREE.BoxGeometry(0.06,0.09,0.08), m(0xcc2222));
+    pinza.position.set(pos.lato * 0.06, -0.05, 0);
+    rgFixed.add(pinza);
+
+    // Gruppo rotante (pneumatico + cerchio + raggi)
+    const rg = new THREE.Group();
+    // rg.rotation.y = PI/2 orienta il toro sul piano Y-Z (ruota verticale lungo X)
+    rg.rotation.y = Math.PI/2;
+    rgFixed.add(rg);
+    G.userData.ruote.push(rg); // salva ref per animazione
+
+    // Pneumatico
+    rg.add(new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.076,6,12), m(0x111111)));
+
+    // Disco cerchio
+    const disco = new THREE.Mesh(new THREE.CylinderGeometry(0.155,0.155,0.045,5), m(0x888888));
+    rg.add(disco);
+
+    // Mozzo
+    rg.add(new THREE.Mesh(new THREE.CylinderGeometry(0.042,0.042,0.075,6), m(0xcccccc)));
+
+    // 5 razze
+    for(let s=0;s<5;s++){
+      const ang = (s/5)*Math.PI*2;
+      const raggio = new THREE.Mesh(new THREE.BoxGeometry(0.030,0.125,0.030), m(0x888888));
+      raggio.position.set(0, Math.cos(ang)*0.082, Math.sin(ang)*0.082);
+      raggio.rotation.x = -ang;
+      rg.add(raggio);
+    }
+  });
+
+  return G;
+}
+
+const player = creaMacchina();
+player.scale.set(1.35, 1.35, 1.35);
+player.rotation.y = Math.PI;
+player.position.set(0, 0.24, 3);
+scene.add(player);
+
+// ── FUMO SCARICHI ───────────────────────────────────────────────
+// Particelle semplici che nascono dagli scarichi e salgono
+const FUMO_N = 22;
+const fumoParticelle = [];
+const fumoMatBase = new THREE.MeshLambertMaterial({
+  color: 0xbbbbbb, transparent: true, opacity: 0.55, depthWrite: false
+});
+
+for(let i=0;i<FUMO_N;i++){
+  // Sfera piccola per ogni particella
+  const puf = new THREE.Mesh(
+    new THREE.SphereGeometry(0.055 + Math.random()*0.055, 5, 4),
+    fumoMatBase.clone()
+  );
+  puf.visible = false;
+  scene.add(puf);
+  fumoParticelle.push({
+    mesh: puf,
+    vita: 0,       // età corrente (secondi)
+    vitaMax: 0,    // durata vita
+    lato: (i%2===0) ? 1 : -1  // scarico sx o dx
+  });
+}
+
+// Offset scarichi in coordinate locali macchina (prima della scala)
+// Scarichi a ±0.24x, y=0.14, z=-1.06 (nel sistema locale pre-rotazione)
+// Con rotation.y=PI e scale=1.35: posizioni mondo calcolate nel loop
+
+function spawnFumo(p){
+  // Posizione scarico nel mondo
+  const sx = (p.lato * 0.24) * 1.35;
+  const sy = 0.14 * 1.35 + 0.24;
+  // Con rotation.y=PI: z locale -1.06 diventa +1.06*1.35 in z mondo
+  const sz = player.position.z + 1.06 * 1.35;
+  p.mesh.position.set(player.position.x + sx, sy, sz);
+  p.mesh.scale.setScalar(1);
+  p.vita = 0;
+  p.vitaMax = 0.6 + Math.random()*0.5;
+  p.vx = (Math.random()-0.5)*0.4;
+  p.vy = 0.8 + Math.random()*0.5;
+  p.vz = (Math.random()-0.5)*0.3;
+  p.mesh.visible = true;
+}
+
+let fumoTimer = 0, fumoIdx = 0;
+
+// ================================================================
+//  TELECAMERE
+//  1: bassa/inclinata   2: media   3: alta   4: cinema (oscillante)
+// ================================================================
+const CAMS = {
+  1: { px:0, py:2.2, pz:6.5,  lx:0, ly:-0.5, lz:-6 },
+  2: { px:0, py:5.0, pz:9.0,  lx:0, ly: 0.5, lz: 0 },
+  3: { px:0, py:9.0, pz:11.0, lx:0, ly:-0.5, lz:-4 },
+  4: { px:0, py:5.5, pz:9.5,  lx:0, ly: 0.5, lz: 0 }, // base cam4
+};
+let camAttiva = 2;
+// Cam 4: stato macchina  idle-sx → transizione → idle-dx → transizione → ...
+// Fasi: 'idle' (fermo 6s su un lato) | 'move' (transizione rapida ~1.2s)
+let cam4Lato      = -1;      // lato corrente: -1 sinistra, +1 destra
+let cam4Fase      = 'idle';  // 'idle' | 'move'
+let cam4Timer     = 0;       // tempo accumulato nella fase corrente
+let cam4XCurrent  = -4.5;    // posizione X attuale della camera
+const CAM4_IDLE   = 6.0;     // secondi ferma su un lato
+const CAM4_MOVE   = 1.2;     // secondi per attraversare da un lato all'altro
+const CAM4_AMPIEZZA = 4.5;
+let cam4ResetDelay = 0;      // ritardo prima di iniziare a rimuovere/reset tare elementi in visuale cinema
+
+function applyCam(id){
+  const c = CAMS[id];
+  camera.position.set(c.px, c.py, c.pz);
+  camera.lookAt(c.lx, c.ly, c.lz);
+}
+applyCam(2);
+
+function setCam(id){
+  camAttiva = id;
+  // Aggiorna bottoni
+  for(let i=1;i<=4;i++){
+    document.getElementById('cb'+i).classList.toggle('active', i===id);
+  }
+  if(id===4){
+    cam4ResetDelay = 0;
+  }
+  if(id!==4) applyCam(id);
+}
+setCam(2);
+
+// ── PAUSA ────────────────────────────────────────────────────────
+let inPausa = false;
+function togglePausa(){
+  inPausa = !inPausa;
+  document.getElementById('pauseOverlay').classList.toggle('visible', inPausa);
+  document.getElementById('btnPausa').textContent = inPausa ? '▶' : '⏸';
+  if(!inPausa) orologio.getDelta(); // svuota dt accumulato
+}
+
+function resetCorsa(){
+  punteggio = 0;
+  distanzaAttuale = 0;
+  targetX   = 0;
+  player.position.x = 0;
+  // Riposiziona tutti i chunk
+  chunks.forEach((c,i)=>{ scene.remove(c); });
+  chunks.length = 0;
+  frontZ=-CHUNK_L/2; chunkCnt=0; lampDist=0;
+  chunkDalUltimoIncrocio=0; prossimoIncrocio=14;
+  chunkDalUltimaLaterale=4; prossimaLaterale=9; lateraleLato=1;
+  metriPercorsi=0; prossimoStadio=500; prossimaStazione=1000;
+  nextLampDist=28+Math.random()*14;
+  // Svuota coda prebuilt
+  chunkPrebuilt.forEach(ck=>{ scene.remove(ck); ck.traverse(o=>{if(o.isMesh)o.geometry.dispose();}); });
+  chunkPrebuilt.length=0;
+  chunkCnt=0; frontZ=-CHUNK_L/2;
+  for(let i=0;i<N_CHUNKS+1;i++) _buildAndQueue();
+  let iz2=-CHUNK_L/2;
+  for(let i=0;i<N_CHUNKS;i++){
+    const ck=chunkPrebuilt.shift();
+    ck.position.set(0,0,iz2);
+    chunks.push(ck);
+    iz2-=CHUNK_L;
+  }
+  frontZ=iz2;
+  togglePausa();
+}
+
+// ── INPUT ────────────────────────────────────────────────────────
+const tasti={};
+addEventListener('keydown',e=>{
+  tasti[e.key]=true;
+  if(e.key==='Escape'||e.key==='p'||e.key==='P') togglePausa();
+});
+addEventListener('keyup',e=>{ tasti[e.key]=false; });
+let targetX=0;
+// Touch: tap a sinistra → vai a sinistra, tap a destra → vai a destra
+let touchActive = false;
+let touchSide    = 0; // -1 sinistra, +1 destra
+addEventListener('touchstart', e=>{
+  e.preventDefault();
+  touchActive = true;
+  touchSide   = e.touches[0].clientX < window.innerWidth/2 ? -1 : 1;
+}, { passive: false });
+addEventListener('touchend',   ()=>{ touchActive=false; touchSide=0; });
+addEventListener('touchcancel',()=>{ touchActive=false; touchSide=0; });
+
+// ── LOOP ─────────────────────────────────────────────────────────
+let velocita=12, punteggio=0;
+let distanzaAttuale = 0; // distanza corrente di questa corsa (metri)
+const orologio=new THREE.Clock();
+
+// ── FPS COUNTER + FREEZE DETECTOR ───────────────────────────────
+let fpsFrames=0, fpsLast=performance.now(), fpsCurrent=60;
+let freezeTimer=null;
+const fpsValEl    = document.getElementById('fpsVal');
+const fpsBarEl    = document.getElementById('fpsBarFill');
+const freezeTagEl = document.getElementById('freezeTag');
+
+function updateFPS(now){
+  fpsFrames++;
+  const elapsed = now - fpsLast;
+  if(elapsed >= 500){ // aggiorna ogni 500ms
+    fpsCurrent = Math.round(fpsFrames / elapsed * 1000);
+    fpsFrames  = 0;
+    fpsLast    = now;
+    fpsValEl.textContent = fpsCurrent;
+    // Barra: 0fps=0%, 60fps=100%
+    const pct = Math.min(fpsCurrent/60*100, 100);
+    fpsBarEl.style.width = pct+'%';
+    // Colore: verde>50fps, giallo>30fps, rosso<30fps
+    const col = fpsCurrent>=50 ? '#00ff88' : fpsCurrent>=30 ? '#ffcc00' : '#ff4444';
+    fpsBarEl.style.background = col;
+    fpsValEl.style.color = col;
+  }
+}
+
+function detectFreeze(dtMs){
+  // Un frame > 80ms è un freeze percepibile
+  if(dtMs > 80){
+    freezeTagEl.style.display='block';
+    clearTimeout(freezeTimer);
+    freezeTimer = setTimeout(()=>{ freezeTagEl.style.display='none'; }, 1500);
+  }
+}
+
+function animate(){
+  requestAnimationFrame(animate);
+  if(inPausa) return;
+  const now = performance.now();
+  const dt=Math.min(orologio.getDelta(),0.033);
+  updateFPS(now);
+  detectFreeze(dt*1000);
+  const t=performance.now()/1000;
+
+  // Aggiorna timer di ritardo per la visuale cinema prima di iniziare a far
+  // sparire / riciclare i chunk in quella modalità
+  if(camAttiva===4 && cam4ResetDelay < 1.0){
+    cam4ResetDelay += dt;
+  }
+
+  // Input laterale base (verrà specializzato per le diverse modalità controllo)
+  if(tasti['ArrowLeft'] ||tasti['a']||tasti['A']) targetX-=5.5*dt;
+  if(tasti['ArrowRight']||tasti['d']||tasti['D']) targetX+=5.5*dt;
+
+  // Pulsanti freccia virtuali (usati nella modalità 2.1)
+  if(arrowLeftActive)  targetX-=5.5*dt;
+  if(arrowRightActive) targetX+=5.5*dt;
+
+  // Limiti laterali: l'auto resta entro la carreggiata (4 corsie)
+  const halfRoadPlayable = ROAD_W/2 - 0.6;
+  targetX=Math.max(-halfRoadPlayable,Math.min(halfRoadPlayable,targetX));
+
+  // Accelerazione / frenata
+  if(isAccelerating) {
+    velocita += accelRate * dt;
+  } else {
+    // Leggera perdita di velocità se non si accelera
+    velocita -= baseFriction * dt;
+  }
+  if(isBraking) {
+    velocita -= brakeForce * dt;
+  }
+  // Clamp velocità (velocità minima raddoppiata rispetto a prima)
+  if(velocita < 8) velocita = 8;
+  if(velocita > maxSpeed) velocita = maxSpeed;
+
+  // Player
+  player.position.x+=(targetX-player.position.x)*steerSpeed*dt;
+  player.rotation.z = -(targetX-player.position.x)*0.12;
+
+  // Ruote: rotano su X (asse di scorrimento avanti) proporzionale alla velocità
+  const velRuota = velocita * dt * 2.8; // radianti per frame
+  if(player.userData.ruote){
+    player.userData.ruote.forEach(rg => { rg.rotation.x += velRuota; });
+  }
+
+  // Fumo scarichi: spawn ogni ~0.07s, aggiorna vita particelle
+  fumoTimer += dt;
+  if(fumoTimer > 0.07){
+    fumoTimer = 0;
+    // Spawna 2 particelle (una per scarico)
+    for(let k=0;k<2;k++){
+      const p = fumoParticelle[fumoIdx % FUMO_N];
+      fumoIdx++;
+      spawnFumo(p);
+    }
+  }
+  fumoParticelle.forEach(p=>{
+    if(!p.mesh.visible) return;
+    p.vita += dt;
+    const progress = p.vita / p.vitaMax;
+    if(progress >= 1){ p.mesh.visible = false; return; }
+    // Muovi: sale, si allarga, si dissolve
+    p.mesh.position.x += p.vx * dt;
+    p.mesh.position.y += p.vy * dt;
+    p.mesh.position.z += (velocita * dt); // scorre con la scena
+    const scala = 1 + progress * 3.5;
+    p.mesh.scale.setScalar(scala);
+    p.mesh.material.opacity = 0.45 * (1 - progress);
+  });
+
+  // Camera
+  if(camAttiva===4){
+    cam4Timer += dt;
+    if(cam4Fase === 'idle'){
+      // Ferma sull'estremo corrente
+      cam4XCurrent = cam4Lato * CAM4_AMPIEZZA;
+      if(cam4Timer >= CAM4_IDLE){
+        cam4Timer = 0;
+        cam4Fase  = 'move';
+      }
+    } else {
+      // Transizione fluida (ease in-out) verso il lato opposto
+      const t   = Math.min(cam4Timer / CAM4_MOVE, 1.0);
+      const ease = t < 0.5 ? 2*t*t : -1+(4-2*t)*t; // smoothstep
+      const xFrom = cam4Lato * CAM4_AMPIEZZA;
+      const xTo   = -cam4Lato * CAM4_AMPIEZZA;
+      cam4XCurrent = xFrom + (xTo - xFrom) * ease;
+      if(cam4Timer >= CAM4_MOVE){
+        cam4Lato  *= -1;
+        cam4Timer  = 0;
+        cam4Fase   = 'idle';
+      }
+    }
+    camera.position.set(cam4XCurrent, CAMS[4].py, CAMS[4].pz);
+    camera.lookAt(player.position.x, CAMS[4].ly, CAMS[4].lz);
+  } else {
+    camera.position.x+=(player.position.x-camera.position.x)*5*dt;
+  }
+
+  // Chunk scorrimento
+  for(let i=chunks.length-1;i>=0;i--){
+    const c=chunks[i];
+    c.position.z+=velocita*dt;
+    // In visuale cinema aspetta 1000ms prima di iniziare a far sparire / riciclare
+    // i chunk per dare continuità visiva
+    if(c.position.z>RIC_Z+CHUNK_L/2 && !(camAttiva===4 && cam4ResetDelay < 1.0)){
+      scene.remove(c);
+      c.traverse(o=>{if(o.isMesh)o.geometry.dispose();});
+      chunks.splice(i,1);
+      // Aggiorna frontZ dal chunk più lontano
+      let zMin=Infinity;
+      for(const cc of chunks) if(cc.position.z<zMin) zMin=cc.position.z;
+      frontZ=zMin-CHUNK_L;
+      // Piazza subito il pre-built (0 lavoro in questo frame)
+      aggiungiChunk();
+    }
+  }
+
+  // Punteggio/distanza: usa la distanza percorsa invece del puro tempo
+  // metriPercorsi viene aggiornato per chunk; distanzaAttuale segue metriPercorsi
+  distanzaAttuale = metriPercorsi;
+  document.getElementById('score').textContent = Math.floor(distanzaAttuale);
+
+  // ── TRAFFICO NPC ────────────────────────────────────────────────
+  // Spawn NPC ogni 2-3 secondi
+  npcSpawnTimer += dt;
+  if(npcSpawnTimer >= npcSpawnInterval){
+    npcSpawnTimer = 0;
+    npcSpawnInterval = 2 + Math.random(); // tra 2 e 3 secondi
+    spawnNpcCar();
+  }
+
+  // Muovi NPC e gestisci despawn
+  for(let i = npcCars.length-1; i>=0; i--){
+    const n = npcCars[i];
+    const mesh = n.mesh;
+    // Muovi lungo Z in base alla loro velocità
+    mesh.position.z += n.speed * dt;
+
+    // Despawn se troppo lontani
+    if(mesh.position.z > 120 || mesh.position.z < -120){
+      scene.remove(mesh);
+      npcCars.splice(i,1);
+      continue;
+    }
+  }
+
+  // Collisioni: se distanza < 2m tra player e qualsiasi NPC -> Game Over
+  const px = player.position.x;
+  const pz = player.position.z;
+  for(const n of npcCars){
+    const dx = n.mesh.position.x - px;
+    const dz = n.mesh.position.z - pz;
+    const dist = Math.sqrt(dx*dx + dz*dz);
+    if(dist < 2){
+      gameOver();
+      break;
+    }
+  }
+
+  renderer.render(scene,camera);
+}
+animate();
+
+addEventListener('resize',()=>{
+  camera.aspect=window.innerWidth/window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth,window.innerHeight);
+});
+</script>
+</body>
+</html>
+
+<style>
+  /* ── PEDALI TOUCH ── */
+  #pedali-touch {
+    position: fixed;
+    right: 30px;
+    bottom: 28px;
+    z-index: 200;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    user-select: none;
+  }
+  .pedale {
+    border-radius: 16px;
+    margin-bottom: 13px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    transition: transform .08s cubic-bezier(.4,1.8,.6,1), box-shadow .13s;
+    touch-action: none;
+    will-change: transform;
+  }
+  .pedale:active, .pedale.pressed {
+    transform: scale(0.90);
+  }
+  #pedale-gas {
+    width: 100px; height: 160px;
+    margin-bottom: 9px;
+  }
+  #pedale-brake {
+    width: 80px; height: 100px;
+    margin-bottom: 3px;
+  }
+  .pedale img {
+    width: 84%; height: auto;
+    object-fit: contain;
+    pointer-events: none; /* img non trascina né seleziona */
+    user-drag: none;
+    -webkit-user-drag: none;
+  }
+
+  @media (pointer:fine) and (hover:hover) {
+    #pedali-touch { display: none; } /* Su desktop nasconde by default */
+  }
+</style>
+
+<div id="pedali-touch">
+  <div id="pedale-gas" class="pedale">
+    <img src="assets/gas.png" alt="Pedale Gas">
+  </div>
+  <div id="pedale-brake" class="pedale">
+    <img src="assets/brake.png" alt="Pedale Freno">
+  </div>
+</div>
+
+<script>
+  // ── PEDALI LOGICA ──
+
+  // Touch controls
+  function setupPedaliTouch() {
+    function makePedaleHandler(id, stateKey) {
+      const el = document.getElementById(id);
+      function onDown(e) {
+        e.preventDefault();
+        window[stateKey] = true;
+        el.classList.add('pressed');
+      }
+      function onUp(e) {
+        e.preventDefault();
+        window[stateKey] = false;
+        el.classList.remove('pressed');
+      }
+      // Touch events
+      el.addEventListener('touchstart', onDown, {passive:false});
+      el.addEventListener('touchend', onUp, {passive:false});
+      el.addEventListener('touchcancel', onUp, {passive:false});
+      // Mouse fallback (mobile emu or actual mouse)
+      el.addEventListener('mousedown', onDown);
+      el.addEventListener('mouseup', onUp);
+      el.addEventListener('mouseleave', onUp);
+    }
+
+    makePedaleHandler('pedale-gas', 'isAccelerating');
+    makePedaleHandler('pedale-brake', 'isBraking');
+  }
+
+  // Non mobile: mostra comunque se touch attivo
+  if ('ontouchstart' in window) setupPedaliTouch();
+
+  // ── TASTI PC & TELECOMANDO ──
+  function setPedaleState(key, value) {
+    if(key==='gas') {
+      isAccelerating = value;
+      document.getElementById('pedale-gas').classList.toggle('pressed', value);
+    }
+    else if(key==='brake') {
+      isBraking = value;
+      document.getElementById('pedale-brake').classList.toggle('pressed', value);
+    }
+  }
+  // Tasti:
+  // W / ArrowUp / Centrale (Enter/Space/PlayPause) -> Acceleratore
+  // S / ArrowDown / Back  -> Freno
+
+  // FireTV remote mappings: Enter=13, Space=32, MediaPlayPause=179, Back=461
+  const tastiGas    = new Set(['w','ArrowUp', 'W', 13, 32, 179]);
+  const tastiFreno  = new Set(['s','ArrowDown', 'S', 461]);
+
+  window.addEventListener('keydown', function(e){
+    // Evita repeat di continuo
+    if (e.repeat) return;
+
+    if (tastiGas.has(e.key) || tastiGas.has(e.keyCode)) setPedaleState('gas',true);
+    if (tastiFreno.has(e.key) || tastiFreno.has(e.keyCode)) setPedaleState('brake',true);
+  });
+  window.addEventListener('keyup', function(e){
+    if (tastiGas.has(e.key) || tastiGas.has(e.keyCode)) setPedaleState('gas',false);
+    if (tastiFreno.has(e.key) || tastiFreno.has(e.keyCode)) setPedaleState('brake',false);
+  });
+
+  // Per sicurezza: su perdita focus, rilascia i pedali
+  window.addEventListener('blur',()=>{
+    setPedaleState('gas',false);
+    setPedaleState('brake',false);
+  });
+
+  // (Usa isAccelerating / isBraking nel resto del codice gioco per la logica!)
+</script>
